@@ -1,0 +1,9 @@
+[project]
+name = "kacabox-backend"
+version = "0.1.0"
+description = "KacaBox — Internal SOC Malware Analysis Sandbox Control Plane & QuickScan Engine"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
