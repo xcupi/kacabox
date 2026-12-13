@@ -1,0 +1,117 @@
+---
+- name: Provision KacaBox Tier 1 All-in-One Bare-Metal Host (Ubuntu 24.04, Single NIC)
+  hosts: kacabox_tier1
+  become: true
+  vars:
+    detonation_bridge: "virbr-kacabox"
+    detonation_subnet: "192.168.100.0/24"
+    detonation_gateway: "192.168.100.1"
+    wireguard_interface: "wg0"
+    kacabox_primary_nic: "eth0"
+
+  tasks:
+    - name: Install KVM/QEMU, Libvirt, networking, and security packages
+      ansible.builtin.apt:
+        name:
+          - qemu-kvm
+          - libvirt-daemon-system
+          - libvirt-clients
+          - bridge-utils
+          - virtinst
+          - ovmf
+          - nftables
+          - wireguard
+          - tor
+          - tcpdump
+          - suricata
+          - inetsim
+          - ffmpeg
+          - unzip
+          - python3-pip
+          - python3-venv
+          - docker.io
+          - docker-compose-v2
+        state: present
+        update_cache: true
+
+    - name: Create KacaBox certs directory for mitmproxy Root CA
+      ansible.builtin.file:
+        path: /etc/kacabox/certs
+        state: directory
+        mode: "0750"
+
+    - name: Deploy INetSim simulated network configuration
+      ansible.builtin.template:
+        src: templates/inetsim.conf.j2
+        dest: /etc/inetsim/inetsim.conf
+        mode: "0644"
+      ignore_errors: true
+
+    - name: Update Suricata Emerging Threats (ET Open) ruleset
+      ansible.builtin.command: suricata-update --no-test
+      changed_when: false
+      ignore_errors: true
+
+    - name: Schedule daily YARA-Forge & Suricata rules sync cron
+      ansible.builtin.cron:
+        name: "KacaBox daily YARA-Forge & Suricata sync"
+        minute: "0"
+        hour: "3"
+        job: "{{ playbook_dir }}/../scripts/sync-rules.sh >> /var/log/kacabox-sync.log 2>&1"
+
+    - name: Schedule weekly storage retention auto-cleanup cron
+      ansible.builtin.cron:
+        name: "KacaBox retention cleanup (60 days heavy artifacts)"
+        minute: "30"
+        hour: "4"
+        weekday: "0"
+        job: "{{ playbook_dir }}/../scripts/cleanup-retention.sh >> /var/log/kacabox-retention.log 2>&1"
+
+    - name: Enable and start libvirtd and docker
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        enabled: true
+        state: started
+      loop:
+        - libvirtd
+        - docker
+
+    - name: Enable IPv4 forwarding for isolated detonation routing
+      ansible.posix.sysctl:
+        name: net.ipv4.ip_forward
+        value: "1"
+        state: present
+        reload: true
+      ignore_errors: true
+
+    - name: Deploy Libvirt isolated detonation network XML
+      ansible.builtin.template:
+        src: templates/virbr-detonation.xml.j2
+        dest: /etc/libvirt/qemu/networks/kacabox-detonation.xml
+        mode: "0640"
+
+    - name: Define and start Libvirt detonation network
+      ansible.builtin.shell: |
+        virsh net-info kacabox-detonation >/dev/null 2>&1 || virsh net-define /etc/libvirt/qemu/networks/kacabox-detonation.xml
+        virsh net-autostart kacabox-detonation
+        virsh net-start kacabox-detonation 2>/dev/null || true
+      args:
+        executable: /bin/bash
+      changed_when: false
+
+    - name: Deploy strict anti-leak nftables policy (Single NIC + WireGuard Kill-Switch)
+      ansible.builtin.template:
+        src: templates/nftables-kacabox.conf.j2
+        dest: /etc/nftables.d/kacabox-isolation.nft
+        mode: "0640"
+
+    - name: Ensure /etc/nftables.conf includes /etc/nftables.d/*.nft
+      ansible.builtin.lineinfile:
+        path: /etc/nftables.conf
+        line: 'include "/etc/nftables.d/*.nft"'
+        create: true
+        mode: "0644"
+
+    - name: Validate and reload nftables
+      ansible.builtin.command: nft -c -f /etc/nftables.conf
+      changed_when: false

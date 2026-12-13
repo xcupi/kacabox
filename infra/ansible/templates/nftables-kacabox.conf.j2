@@ -1,0 +1,62 @@
+# =============================================================================
+# KacaBox Strict Anti-Leak Isolation Policy (Single NIC, No Switch Changes)
+# Managed by Ansible — DO NOT EDIT MANUALLY
+# =============================================================================
+
+table inet kacabox_isolation {
+    set rfc1918_private {
+        type ipv4_addr
+        flags interval
+        elements = {
+            10.0.0.0/8,
+            172.16.0.0/12,
+            192.168.0.0/16,
+            169.254.0.0/16
+        }
+    }
+
+    set blocked_abuse_ports {
+        type inet_service
+        elements = { 25, 445, 135, 137, 138, 139, 3389, 5900 }
+    }
+
+    chain input {
+        type filter hook input priority -10; policy accept;
+
+        # Restrict Guest VM -> Host traffic strictly to DHCP, DNS/INetSim, mitmproxy, and CAPEv2 resultserver
+        iifname "{{ detonation_bridge }}" udp dport { 53, 67, 68 } accept
+        iifname "{{ detonation_bridge }}" tcp dport { 53, 80, 443, 2042, 8000, 8081 } accept
+        iifname "{{ detonation_bridge }}" counter drop
+    }
+
+    chain forward {
+        type filter hook forward priority -10; policy accept;
+
+        # HARD BLOCK: Malware Guest VMs can NEVER reach corporate LAN / RFC1918 subnets
+        iifname "{{ detonation_bridge }}" ip daddr @rfc1918_private counter drop
+
+        # HARD BLOCK: Never allow direct egress through primary corporate NIC (Kill-Switch!)
+        iifname "{{ detonation_bridge }}" oifname "{{ kacabox_primary_nic }}" counter drop
+
+        # Block common outbound abuse/lateral-movement ports
+        iifname "{{ detonation_bridge }}" tcp dport @blocked_abuse_ports counter drop
+        iifname "{{ detonation_bridge }}" udp dport @blocked_abuse_ports counter drop
+
+        # Allow controlled egress ONLY through dedicated WireGuard VPN tunnel (rate-limited)
+        iifname "{{ detonation_bridge }}" oifname "{{ wireguard_interface }}" ct state new limit rate 30/second accept
+        iifname "{{ detonation_bridge }}" oifname "{{ wireguard_interface }}" ct state established,related accept
+
+        # Allow return traffic from WireGuard tunnel back to detonation bridge
+        iifname "{{ wireguard_interface }}" oifname "{{ detonation_bridge }}" ct state established,related accept
+
+        # Default deny all other detonation forwarding
+        iifname "{{ detonation_bridge }}" counter drop
+    }
+}
+
+table ip kacabox_nat {
+    chain postrouting {
+        type nat hook postrouting priority 100; policy accept;
+        iifname "{{ detonation_bridge }}" oifname "{{ wireguard_interface }}" masquerade
+    }
+}

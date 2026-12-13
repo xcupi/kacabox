@@ -1,0 +1,24 @@
+#cloud-config
+autoinstall:
+  version: 1
+  locale: en_US.UTF-8
+  keyboard:
+    layout: us
+  identity:
+    hostname: ws-ubuntu-prod01
+    username: analyst
+    password: "$6$rounds=4096$kacaboxsalt$7g2h6.8c2e3q9x8v4n1p5r7t9w0y2z4b6d8f0h2j4l6n8p0r2t4v6x8z0b2d4f6h8j0l2n4p6r8t0v2"
+  ssh:
+    install-server: true
+    allow-pw: true
+  packages:
+    - auditd
+    - strace
+    - python3
+    - python3-pip
+    - curl
+    - ca-certificates
+  late-commands:
+    - 'echo "analyst ALL=(ALL) NOPASSWD:ALL" > /target/etc/sudoers.d/analyst'
+    - 'chmod 440 /target/etc/sudoers.d/analyst'
+    - 'printf "%s\n" "-a always,exit -F arch=b64 -S execve -k kacabox_exec" "-w /etc/crontab -p wa -k kacabox_persist" "-w /etc/systemd/system -p wa -k kacabox_persist" > /target/etc/audit/rules.d/99-kacabox.rules'

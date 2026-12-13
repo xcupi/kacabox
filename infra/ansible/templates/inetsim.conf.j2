@@ -1,0 +1,16 @@
+# KacaBox Simulated Network (INetSim) — Isolated Bridge 192.168.100.1
+service_bind_address   {{ detonation_gateway }}
+dns_default_ip         {{ detonation_gateway }}
+dns_default_domainname kacabox.sim
+
+start_service dns
+start_service http
+start_service https
+start_service smtp
+start_service pop3
+start_service ftp
+start_service irc
+
+http_version           "nginx/1.24.0"
+https_version          "nginx/1.24.0"
+report_dir             /var/log/inetsim/report
