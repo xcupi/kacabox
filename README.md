@@ -4,7 +4,7 @@
 [![Next.js](https://img.shields.io/badge/Next.js-15-000000?logo=nextdotjs&logoColor=white)](frontend/package.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![CI](https://github.com/xcupi/kacabox/actions/workflows/ci.yml/badge.svg)](https://github.com/xcupi/kacabox/actions/workflows/ci.yml)
-[![Analyzers](https://img.shields.io/badge/Static%20Analyzers-38-6366f1)](docs/analyzers.md)
+[![Analyzers](https://img.shields.io/badge/Static%20Analyzers-68-6366f1)](docs/analyzers.md)
 
 **KacaBox** is a self-hosted malware triage and detonation sandbox designed for internal SOC and incident response teams. It pairs a fast, deterministic Stage 1 static analysis and CPU-emulation pipeline with a Stage 2 KVM/QEMU dynamic execution layer supporting both browser-based live interactive detonation (noVNC) and automated CAPEv2 batch runs — deployable on a single-NIC bare-metal Linux host without network switch reconfiguration.
 
@@ -33,11 +33,11 @@ Browser-embedded noVNC guest viewport streamed through an authenticated WebSocke
 
 ## Key Capabilities
 
-- **Stage 1 Deep QuickScan (`< 10s`)**: Multi-hash fingerprinting (`SHA-256`, `SHA-1`, `MD5`, `Imphash`), Shannon entropy, 38 specialized static/emulation analyzer modules ([docs/analyzers.md](docs/analyzers.md)), hot-reloadable YARA-Forge rules, optional local ClamAV `INSTREAM` scanning, and Zip-Bomb / Zip-Slip protected child extraction.
+- **Stage 1 Deep QuickScan (`< 10s`)**: Multi-hash fingerprinting (`SHA-256`, `SHA-1`, `MD5`, `Imphash`), Shannon entropy, 68 specialized static/emulation analyzer modules ([docs/analyzers.md](docs/analyzers.md)), hot-reloadable YARA-Forge rules, optional local ClamAV `INSTREAM` scanning, and Zip-Bomb / Zip-Slip protected child extraction.
 - **Cross-Sample Intel Graph**: Interactive SVG relationship view pivoting across shared imphashes, C2 hosts, YARA rules, and unpacked child samples.
 - **Stage 2 Hybrid Dynamic Detonation**:
-  - **Interactive Cockpit**: `@novnc/novnc` desktop stream over authenticated WebSocket VNC proxy, live process tree, `Only important` event filter, timer extension, manual screenshots, VM reboot, and artifact ZIP export.
-  - **Automated Batch Mode**: CAPEv2 adapter + KVM orchestrator with live `mitmproxy` HTTPS inspection and Suricata EVE JSON forwarding.
+  - **Interactive Cockpit**: `@novnc/novnc` desktop stream over authenticated WebSocket VNC proxy, live process tree with PID event filtering, guest CPU/RAM metrics sparkline, `Only important` event filter (with LOLBin override), timer extension, manual screenshots, VM reboot, auto-MP4 session recording, and artifact ZIP export.
+  - **Automated Batch Mode**: CAPEv2 adapter + KVM/libvirt (`qemu:///system`) orchestrator with full behavioral ingestion (processes, files, registry, TCP/UDP/DNS/HTTP, Suricata alerts, dropped payloads, CAPE configs) and `/sync-cape` task polling.
 - **Single-NIC Network Isolation**: Isolated `virbr-kacabox` bridge enforced by `nftables` (blocking RFC1918 corporate LAN and direct primary-NIC egress) with runtime switching between `inetsim_only`, `tor_and_inetsim`, and `wireguard_killswitch`.
 - **SOC Integrations**: Bidirectional **OpenCTI** (STIX 2.1 bundles) and **MISP** (events/attributes) connectors, plus **ELK Stack** ECS indexing with ready-to-import Kibana detection rules (`infra/elk/kacabox-detection-rules.ndjson`).
 - **Headless CLI (`kacabox_cli.py`)**: Run Stage 1 triage directly from terminal or IR pipelines with JSON output.
@@ -48,12 +48,13 @@ Browser-embedded noVNC guest viewport streamed through an authenticated WebSocke
 
 | Domain | Formats & Capabilities |
 |---|---|
-| **Windows Native PE** | x86/x64 PE metadata, compiler/PDB/calling conventions, API hash resolution (DJB2, CRC32, ROR13, Jenkins), TLS callback & minifilter evasion, reflective loaders, WMI Event Subscriptions, XTEA/RC4/ChaCha20/AES-CBC/AES-GCM config & payload decryption, Go `.gopclntab`, COM interop |
-| **.NET & Managed** | `#US` / `MemberRef` / CIL analysis, P/Invoke & keylogger hooks, `.NET` reverse shells & RAT configs, UUID-XOR & env-chunked shellcode loaders, `FieldRva` PBKDF2-AES, ConfuserEx / Shamir recovery |
-| **Linux ELF** | Pure-Python UPX NRV2B ELF64 unpacker, `memfd_create` AES-CBC+zlib unpackers, `io_uring` / eBPF / ftrace implants, repeating-XOR KPA, Unicorn string decryption, Garble Go ELF implants, Linux ransomware analysis |
-| **Documents & Archives** | OLE2/VBA macros, Excel 4.0 XLM macros (`VelvetSweatshop`), RTF objects, PDF, RFC-5322 `.eml` chains, Windows `.lnk` ShellLinks, password-protected ZIPs, VHDX NTFS ADS, PS2EXE |
-| **Scripts & Installers** | PowerShell `AesManaged` droppers, NSIS-3 + Electron `app.asar` + Bytenode `.jsc` stealers, AutoIt, PyInstaller, Chrome/Edge browser extensions, SWF |
-| **Network, Memory & Firmware** | PCAP/PCAPNG HTTP/PDF/WebSocket/keylog reconstruction, Windows Minidump (`MDMP`) & Cobalt Strike Beacon config, Android APK/DEX/JAR, Allwinner `IMAGEWTY` & tampered `libandroid_runtime.so`, ESP32 FreeRTOS flash + Unicorn x86 shellcode, PNG/JPEG polyglots |
+| **Windows Native PE** | x86/x64 PE metadata, compiler/PDB/calling conventions, dynamic API table & hash resolution (DJB2, CRC32, ROR13, Jenkins), `svchost` Service-DLL & P2P backdoors, PE32/PE64 ransomware config & recovery inhibition, `.pdata` C++ stealers/clippers, WinHTTP module-stomping stagers, TLS/minifilter evasion, WMI persistence, Go PE32/PE64 `.gopclntab`, COM interop |
+| **.NET & Managed** | `#US` / `MemberRef` / CIL analysis, `.NET Reactor` Stage-2 unpacking & pure-Python CIL string decryption emulator, `.cctor` config & TripleDES/Base64 string decryption, anti-analysis profiling, `.NET` RAT/reverse-shell configs, UUID-XOR loaders, ConfuserEx / Shamir recovery |
+| **Linux & macOS** | ELF32/ELF64 Linux & ESXi ransomware (PEM keys, `.onion`, VM-kill, `.eh_frame`, RC4/AES keys), UPX NRV2B unpacker, `memfd_create` loaders, `io_uring`/eBPF/ftrace implants, macOS DMG/Mach-O/ARM64 Go implants, compiled & plaintext AppleScript infostealers |
+| **Java, Android & Firmware** | Pure-Python JVM `.class`/`.jar` bytecode walker, Tomcat/Javassist in-memory webshell & credential harvester analysis, Maven `pom.xml` forensics, JNA shellcode injection, Android APK/DEX spyware, Allwinner `IMAGEWTY` & ESP32 FreeRTOS firmware, WASM & 16-bit bootsectors |
+| **Documents, Email & Browser** | Outlook `.msg` MAPI & OneNote `.one` MS-ONESTORE droppers, OLE2/VBA & OOXML macros, Excel 4.0 XLM / BIFF8 (`VelvetSweatshop`), PDF actions/deobfuscation, RTF objects, RFC-5322 `.eml`, HTML/JS browser exploits & heap-sprays, `.lnk`, VHDX NTFS ADS, password-protected ZIPs |
+| **Scripts & Supply Chain** | PowerShell encoded/AES droppers & implants, VBScript/WSH APT profilers, HTA deobfuscators, Batch/Bash droppers, NSIS-3 + Electron `app.asar` + Bytenode `.jsc` stealers, AutoIt, PyInstaller, Chrome CRX2/CRX3 extensions, Python AST stealers, PyPI package implants & `.pth` backdoors |
+| **Network, Memory & Triage** | PCAP/PCAPNG HTTP/PDF/WebSocket/keylog reconstruction, Windows Minidump (`MDMP`) & Cobalt Strike Beacon config, Windows Registry hives (`regf`), ransom-note & disk triage forensics, PNG/JPEG polyglots |
 
 See [docs/analyzers.md](docs/analyzers.md) for the full module reference and [docs/architecture.md](docs/architecture.md) for system design details.
 
@@ -63,7 +64,7 @@ See [docs/analyzers.md](docs/analyzers.md) for the full module reference and [do
 
 ```text
 kacabox/
-├── backend/                 # FastAPI control plane, SQLAlchemy 2.0, Celery, QuickScan & 38 analyzers, CLI, pytest
+├── backend/                 # FastAPI control plane, SQLAlchemy 2.0, Celery, QuickScan & 68 analyzers, CLI, pytest
 ├── frontend/                # Next.js 15 + Tailwind CSS dashboard, Deep Analyzer panels, SVG Intel Graph, noVNC Cockpit
 ├── infra/
 │   ├── ansible/             # KVM/QEMU, libvirt bridge, INetSim, Suricata, nftables kill-switch provisioning
