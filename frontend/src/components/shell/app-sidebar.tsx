@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ActivityIcon, LayoutDashboardIcon, UploadCloudIcon } from "lucide-react";
+import { ActivityIcon, FlaskConicalIcon, LayoutDashboardIcon, UploadCloudIcon } from "lucide-react";
 
 import { BrandMark, VerdictDot } from "@/components/kb";
 import {
@@ -19,9 +19,11 @@ import {
   SidebarRail,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { Spinner } from "@/components/ui/spinner";
 import { strings } from "@/content/strings";
 import { useRecent } from "@/lib/recent";
 import { useSession } from "@/lib/session";
+import { isPending, requestSubmitFocus, useSubmitQueue } from "@/lib/submit-queue";
 
 import { NavUser } from "./nav-user";
 
@@ -29,13 +31,23 @@ import { NavUser } from "./nav-user";
  * Primary navigation. Pages are added here as each revamp phase lands, so the
  * sidebar never links to a screen that does not exist yet.
  */
-const NAV_ITEMS = [{ href: "/", label: strings.nav.overview, icon: LayoutDashboardIcon }] as const;
+const NAV_ITEMS = [
+  { href: "/", label: strings.nav.overview, icon: LayoutDashboardIcon, match: (p: string) => p === "/" },
+  {
+    href: "/samples",
+    label: strings.nav.samples,
+    icon: FlaskConicalIcon,
+    // A sample report is part of the Samples section.
+    match: (p: string) => p === "/samples" || p.startsWith("/sample/"),
+  },
+] as const;
 
 export function AppSidebar() {
   const pathname = usePathname();
   const { canAnalyze } = useSession();
   const { isMobile, setOpenMobile } = useSidebar();
   const recent = useRecent();
+  const uploading = useSubmitQueue().some(isPending);
 
   // Close the mobile drawer after navigating.
   React.useEffect(() => {
@@ -71,8 +83,19 @@ export function AppSidebar() {
                 tooltip={strings.nav.submitSample}
                 className="bg-primary font-medium text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground active:bg-primary/90 active:text-primary-foreground"
               >
-                <Link href="/#submit">
-                  <UploadCloudIcon />
+                <Link
+                  href="/#submit"
+                  onClick={() => {
+                    if (isMobile) {
+                      // Close the drawer first; it hands focus back to its trigger when it unmounts.
+                      setOpenMobile(false);
+                      window.setTimeout(requestSubmitFocus, 400);
+                    } else {
+                      requestSubmitFocus();
+                    }
+                  }}
+                >
+                  {uploading ? <Spinner /> : <UploadCloudIcon />}
                   <span>{strings.nav.submitSample}</span>
                 </Link>
               </SidebarMenuButton>
@@ -87,7 +110,7 @@ export function AppSidebar() {
           <SidebarMenu>
             {NAV_ITEMS.map((item) => (
               <SidebarMenuItem key={item.href}>
-                <SidebarMenuButton asChild isActive={pathname === item.href} tooltip={item.label}>
+                <SidebarMenuButton asChild isActive={item.match(pathname)} tooltip={item.label}>
                   <Link href={item.href}>
                     <item.icon />
                     <span>{item.label}</span>

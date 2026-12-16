@@ -123,13 +123,16 @@ export class ApiError extends Error {
 
 const LOGIN_PATH = "/api/v1/auth/login";
 
+/** Shown when the browser cannot reach the API at all (status 0). */
+export const NETWORK_ERROR_MESSAGE = "Cannot reach the KacaBox API. Check that the backend is running.";
+
 /**
  * Called when an authenticated request comes back 401 (expired or revoked token).
  * Clears the stored token and sends the user to the sign-in page, remembering
  * where they were. The sign-in request itself is excluded: a 401 there just
  * means wrong credentials.
  */
-function handleUnauthorized(path: string): void {
+export function handleUnauthorized(path: string): void {
   if (typeof window === "undefined" || path === LOGIN_PATH) return;
   clearStoredToken();
   if (window.location.pathname.startsWith("/login")) return;
@@ -143,6 +146,29 @@ function describeValidationError(detail: unknown): string | null {
   if (!first?.msg) return null;
   const field = Array.isArray(first.loc) ? first.loc[first.loc.length - 1] : undefined;
   return field ? `${String(field)}: ${first.msg}` : first.msg;
+}
+
+const STATUS_MESSAGES: Record<number, string> = {
+  403: "Your role does not allow this action.",
+  413: "The file is larger than the server accepts.",
+};
+
+/**
+ * Readable message for a failed response: FastAPI's `detail` string, the first
+ * 422 validation error, or the raw text. HTML error pages (e.g. from a reverse
+ * proxy) are never shown to the user.
+ */
+export function errorMessageFromResponse(status: number, statusText: string, body: string): string {
+  const fallback = STATUS_MESSAGES[status] ?? (statusText || `Request failed (HTTP ${status})`);
+  const text = body.trim();
+  if (!text) return fallback;
+  try {
+    const parsed = JSON.parse(text) as { detail?: unknown };
+    if (typeof parsed.detail === "string" && parsed.detail.trim()) return parsed.detail;
+    return describeValidationError(parsed.detail) ?? fallback;
+  } catch {
+    return text.startsWith("<") ? fallback : text;
+  }
 }
 
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -160,26 +186,27 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     resp = await fetch(`${API_BASE}${path}`, { ...init, headers });
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") throw err;
-    throw new ApiError("Cannot reach the KacaBox API. Check that the backend is running.", 0);
+    throw new ApiError(NETWORK_ERROR_MESSAGE, 0);
   }
 
   if (!resp.ok) {
     if (resp.status === 401) handleUnauthorized(path);
-    const errText = await resp.text();
-    let message = errText || resp.statusText;
-    try {
-      const parsed = JSON.parse(errText) as { detail?: unknown };
-      if (typeof parsed.detail === "string" && parsed.detail.trim()) {
-        message = parsed.detail;
-      } else {
-        message = describeValidationError(parsed.detail) ?? message;
-      }
-    } catch {
-      // keep raw text fallback
-    }
-    throw new ApiError(message, resp.status);
+    const errText = await resp.text().catch(() => "");
+    throw new ApiError(errorMessageFromResponse(resp.status, resp.statusText, errText), resp.status);
   }
   return resp.json() as Promise<T>;
+}
+
+/** Response of POST /api/v1/submissions/file */
+export interface SubmissionResponse {
+  sha256: string;
+  run_id: string;
+  status: string;
+  verdict: string;
+  threat_score: number;
+  /** True when the file was already known and the existing report was returned. */
+  deduplicated: boolean;
+  overview_url: string;
 }
 
 /** Response of GET /api/v1/auth/me */

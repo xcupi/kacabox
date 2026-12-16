@@ -18,6 +18,8 @@ export const TONE_CLASSES = {
     soft: "bg-malicious/12 text-malicious border-malicious/35",
     solid: "bg-malicious text-background",
     dot: "bg-malicious",
+    /** Unfilled part of a meter: a lighter step of the same hue. */
+    track: "bg-malicious/15",
     stroke: "var(--sev-malicious)",
   },
   suspicious: {
@@ -25,6 +27,7 @@ export const TONE_CLASSES = {
     soft: "bg-suspicious/12 text-suspicious border-suspicious/35",
     solid: "bg-suspicious text-background",
     dot: "bg-suspicious",
+    track: "bg-suspicious/15",
     stroke: "var(--sev-suspicious)",
   },
   clean: {
@@ -32,6 +35,7 @@ export const TONE_CLASSES = {
     soft: "bg-clean/12 text-clean border-clean/35",
     solid: "bg-clean text-background",
     dot: "bg-clean",
+    track: "bg-clean/15",
     stroke: "var(--sev-clean)",
   },
   info: {
@@ -39,6 +43,7 @@ export const TONE_CLASSES = {
     soft: "bg-info/12 text-info border-info/35",
     solid: "bg-info text-background",
     dot: "bg-info",
+    track: "bg-info/15",
     stroke: "var(--sev-info)",
   },
   unknown: {
@@ -46,6 +51,7 @@ export const TONE_CLASSES = {
     soft: "bg-unknown/12 text-unknown border-unknown/35",
     solid: "bg-unknown text-background",
     dot: "bg-unknown",
+    track: "bg-unknown/15",
     stroke: "var(--sev-unknown)",
   },
 } as const;

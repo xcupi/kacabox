@@ -6,8 +6,10 @@ import {
   ActivityIcon,
   CornerDownLeftIcon,
   FileSearchIcon,
+  FlaskConicalIcon,
   LayoutDashboardIcon,
   LogOutIcon,
+  SearchIcon,
   UploadCloudIcon,
 } from "lucide-react";
 
@@ -29,6 +31,7 @@ import { apiFetch, type SampleSummary } from "@/lib/api";
 import { truncateMiddle } from "@/lib/format";
 import { useRecent } from "@/lib/recent";
 import { useSession } from "@/lib/session";
+import { requestSubmitFocus } from "@/lib/submit-queue";
 
 interface PaletteContextValue {
   open: boolean;
@@ -121,6 +124,8 @@ function CommandPalette() {
   const recent = useRecent();
   const [query, setQuery] = React.useState("");
   const { results, loading } = useSampleSearch(query, open);
+  // Some commands move focus themselves (e.g. to the dropzone); then the dialog must not restore it.
+  const restoreFocus = React.useRef(true);
 
   React.useEffect(() => {
     if (!open) setQuery("");
@@ -136,19 +141,28 @@ function CommandPalette() {
 
   const navItems = [
     { id: "overview", label: strings.nav.overview, icon: LayoutDashboardIcon, href: "/", show: true },
+    { id: "samples", label: strings.nav.samples, icon: FlaskConicalIcon, href: "/samples", show: true },
     { id: "submit", label: strings.nav.submitSample, icon: UploadCloudIcon, href: "/#submit", show: canAnalyze },
   ].filter((item) => item.show && matches(item.label, q));
+  const searchAll = q.length >= 2 && !SHA256.test(q);
 
   const recentSamples = q ? [] : recent.samples.slice(0, 5);
   const recentRuns = q ? [] : recent.runs.slice(0, 3);
   const showSignOut = matches(strings.nav.signOut, q);
   const nothing =
-    !loading && results.length === 0 && !hashJump && navItems.length === 0 && recentSamples.length === 0 &&
-    recentRuns.length === 0 && !showSignOut;
+    !loading && results.length === 0 && !hashJump && !searchAll && navItems.length === 0 &&
+    recentSamples.length === 0 && recentRuns.length === 0 && !showSignOut;
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="top-[18%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl" showCloseButton={false}>
+      <DialogContent
+        className="top-[18%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl"
+        showCloseButton={false}
+        onCloseAutoFocus={(e) => {
+          if (!restoreFocus.current) e.preventDefault();
+          restoreFocus.current = true;
+        }}
+      >
         <DialogHeader className="sr-only">
           <DialogTitle>{strings.palette.title}</DialogTitle>
           <DialogDescription>{strings.palette.description}</DialogDescription>
@@ -200,6 +214,18 @@ function CommandPalette() {
               </CommandGroup>
             )}
 
+            {searchAll && (
+              <CommandGroup heading={results.length > 0 || loading ? undefined : strings.palette.samples}>
+                <CommandItem
+                  value={`search-all-${q}`}
+                  onSelect={() => run(() => router.push(`/samples?q=${encodeURIComponent(q)}`))}
+                >
+                  <SearchIcon />
+                  <span className="truncate">{strings.actions.searchAllFor(q)}</span>
+                </CommandItem>
+              </CommandGroup>
+            )}
+
             {(recentSamples.length > 0 || recentRuns.length > 0) && (
               <CommandGroup heading={strings.palette.recent}>
                 {recentSamples.map((s) => (
@@ -224,7 +250,17 @@ function CommandPalette() {
                 <CommandSeparator />
                 <CommandGroup heading={strings.palette.navigate}>
                   {navItems.map((item) => (
-                    <CommandItem key={item.id} value={`nav-${item.id}`} onSelect={() => run(() => router.push(item.href))}>
+                    <CommandItem
+                      key={item.id}
+                      value={`nav-${item.id}`}
+                      onSelect={() => {
+                        if (item.id === "submit") restoreFocus.current = false;
+                        run(() => {
+                          router.push(item.href);
+                          if (item.id === "submit") window.setTimeout(requestSubmitFocus, 50);
+                        });
+                      }}
+                    >
                       <item.icon />
                       {item.label}
                     </CommandItem>

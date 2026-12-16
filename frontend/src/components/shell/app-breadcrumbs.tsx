@@ -24,20 +24,22 @@ interface Crumb {
 }
 
 function buildCrumbs(pathname: string, recent: RecentState): Crumb[] {
-  const overview: Crumb = { label: strings.nav.overview, href: "/" };
+  const samples: Crumb = { label: strings.nav.samples, href: "/samples" };
   const segments = pathname.split("/").filter(Boolean);
+
+  if (segments[0] === "samples") return [{ label: strings.nav.samples }];
 
   if (segments[0] === "sample" && segments[1]) {
     const sha = decodeURIComponent(segments[1]);
     const known = recent.samples.find((s) => s.sha256 === sha);
-    return [overview, known ? { label: known.filename } : { label: truncateMiddle(sha, 8, 8), mono: true }];
+    return [samples, known ? { label: known.filename } : { label: truncateMiddle(sha, 8, 8), mono: true }];
   }
 
   if (segments[0] === "run" && segments[1]) {
     const runId = decodeURIComponent(segments[1]);
     const known = recent.runs.find((r) => r.runId === runId);
     return [
-      overview,
+      samples,
       known ? { label: known.filename, href: `/sample/${known.sha256}` } : { label: strings.nav.sample },
       { label: strings.nav.liveCockpit },
     ];

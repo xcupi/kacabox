@@ -189,7 +189,14 @@ export function StatsPreview() {
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <StatCard label="Samples analyzed" value={1284} icon={FlaskConicalIcon} hint="12 in the last 24 h" />
-      <StatCard label="Malicious" value={213} icon={ShieldXIcon} tone="malicious" hint="16.6% of all samples" />
+      <StatCard
+        label="Malicious"
+        value={213}
+        icon={ShieldXIcon}
+        tone="malicious"
+        meter={{ value: 213, max: 1284, label: "Malicious share of all samples" }}
+        hint="16.6% of all samples"
+      />
       <StatCard label="Queued detonations" value={2} icon={RadarIcon} hint="Interactive slots 14 / 16 free" />
       <StatCard
         label="Connectors online"

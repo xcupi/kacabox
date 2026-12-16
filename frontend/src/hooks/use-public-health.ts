@@ -1,46 +1,77 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 
 import { apiFetch, type PublicHealth } from "@/lib/api";
 
 const POLL_MS = 60_000;
 
-interface PublicHealthState {
+export interface PublicHealthState {
   health: PublicHealth | null;
   /** True once a request has failed and no newer request succeeded. */
   offline: boolean;
   loading: boolean;
 }
 
-/**
- * Polls the public GET /health endpoint (no auth) for the shell's status area:
- * API reachability, egress mode, CAPEv2 and connector toggles.
+const INITIAL: PublicHealthState = { health: null, offline: false, loading: true };
+
+/*
+ * One shared poller for the public GET /health endpoint (no auth). The top bar
+ * and the Overview read the same snapshot, so the API is asked once per minute
+ * however many components are mounted. Polling stops when nothing listens.
  */
-export function usePublicHealth(): PublicHealthState {
-  const [state, setState] = useState<PublicHealthState>({ health: null, offline: false, loading: true });
+let state: PublicHealthState = INITIAL;
+let timer: ReturnType<typeof setTimeout> | undefined;
+let inflight: Promise<void> | null = null;
+const listeners = new Set<() => void>();
 
-  useEffect(() => {
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+function emit(next: PublicHealthState) {
+  state = next;
+  listeners.forEach((l) => l());
+}
 
-    async function poll() {
-      try {
-        const health = await apiFetch<PublicHealth>("/health");
-        if (!cancelled) setState({ health, offline: false, loading: false });
-      } catch {
-        if (!cancelled) setState((s) => ({ ...s, offline: true, loading: false }));
-      } finally {
-        if (!cancelled) timer = setTimeout(poll, POLL_MS);
-      }
+function schedule() {
+  if (timer) clearTimeout(timer);
+  timer = listeners.size > 0 ? setTimeout(() => void poll(), POLL_MS) : undefined;
+}
+
+function poll(): Promise<void> {
+  if (inflight) return inflight;
+  inflight = apiFetch<PublicHealth>("/health")
+    .then((health) => emit({ health, offline: false, loading: false }))
+    .catch(() => emit({ ...state, offline: true, loading: false }))
+    .finally(() => {
+      inflight = null;
+      schedule();
+    });
+  return inflight;
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  if (listeners.size === 1) void poll();
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0 && timer) {
+      clearTimeout(timer);
+      timer = undefined;
     }
+  };
+}
 
-    poll();
-    return () => {
-      cancelled = true;
-      if (timer) clearTimeout(timer);
-    };
-  }, []);
+/**
+ * Fetch /health now (e.g. after a submission changed the sample counts). A
+ * request already in flight may predate the change, so wait for it and ask again.
+ */
+export function refreshPublicHealth(): Promise<void> {
+  return inflight ? inflight.then(() => poll()) : poll();
+}
 
-  return state;
+/** API reachability, egress mode, CAPEv2 and connector toggles, sample counters. */
+export function usePublicHealth(): PublicHealthState {
+  return useSyncExternalStore(
+    subscribe,
+    () => state,
+    () => INITIAL
+  );
 }

@@ -120,7 +120,13 @@
   --tlp-green: #33ff00;
   --tlp-clear: #ffffff;
 
-  --chart-1: oklch(0.8 0.125 208);
+  /*
+   * Single-series chart marks. chart-1 is the accent stepped into the dark
+   * categorical band (#09b2c7: L 0.70, C 0.12, 7.3:1 on panels) so bars stay
+   * calm; hover lifts a mark to --primary. Verdict charts use the sev-* status
+   * colors instead (always shown with an icon and a label).
+   */
+  --chart-1: oklch(0.7 0.12 210);
   --chart-2: oklch(0.68 0.16 290);
   --chart-3: oklch(0.78 0.14 162);
   --chart-4: oklch(0.82 0.15 78);

@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 
 import { ApiError, apiFetch, clearStoredToken, getStoredToken, type CurrentUser } from "@/lib/api";
 import { clearRecent } from "@/lib/recent";
+import { resetSubmitQueue } from "@/lib/submit-queue";
 
 export type Role = "admin" | "analyst" | "readonly";
 
@@ -124,6 +125,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       signOut: () => {
         clearStoredToken();
         clearRecent();
+        resetSubmitQueue();
         router.replace(loginHref("signed_out"));
       },
     };

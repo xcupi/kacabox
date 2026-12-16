@@ -100,6 +100,28 @@ export function SeverityBadge({ severity, weight, size = "sm", className }: Seve
   );
 }
 
+/** Verdict shield icon in the verdict color. Decorative unless `label` is set. */
+export function VerdictIcon({
+  verdict,
+  className,
+  label,
+}: {
+  verdict?: string | null;
+  className?: string;
+  label?: boolean;
+}) {
+  const v = normalizeVerdict(verdict);
+  const Icon = VERDICT_ICON[v];
+  return (
+    <Icon
+      className={cn("size-4 shrink-0", TONE_CLASSES[v].text, className)}
+      aria-hidden={label ? undefined : true}
+      aria-label={label ? strings.verdict[v] : undefined}
+      role={label ? "img" : undefined}
+    />
+  );
+}
+
 /** Verdict-colored dot for compact lists (sidebar, command palette). */
 export function VerdictDot({ verdict, className }: { verdict?: string | null; className?: string }) {
   const v = normalizeVerdict(verdict);

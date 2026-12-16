@@ -105,13 +105,38 @@ export function formatPercent(value: number | null | undefined, fractionDigits =
   return `${value.toFixed(fractionDigits)}%`;
 }
 
+/** Share of a whole (0–1) as a whole percent; tiny non-zero shares read "<1%" rather than "0%". */
+export function formatShare(ratio: number | null | undefined): string {
+  if (ratio === null || ratio === undefined || !Number.isFinite(ratio)) return "—";
+  if (ratio > 0 && ratio < 0.005) return "<1%";
+  return `${Math.round(ratio * 100)}%`;
+}
+
 export function formatNumber(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return "—";
   return new Intl.NumberFormat("en-US").format(value);
 }
 
-function toDate(value: string | number | Date | null | undefined): Date | null {
+const NAIVE_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/;
+
+/**
+ * Parses an API timestamp. The backend stores UTC, but some databases (SQLite)
+ * hand it back without an offset; JavaScript would read such a string as local
+ * time, shifting it by the viewer's UTC offset (7 h in Jakarta). Offset-less
+ * ISO strings are therefore read as UTC.
+ */
+export function parseApiDate(value: string | number | Date | null | undefined): Date | null {
   if (value === null || value === undefined || value === "") return null;
-  const date = value instanceof Date ? value : new Date(value);
+  const date =
+    value instanceof Date ? value : new Date(typeof value === "string" && NAIVE_ISO.test(value) ? `${value}Z` : value);
   return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/** Epoch milliseconds of an API timestamp, or NaN. */
+export function apiTime(value: string | null | undefined): number {
+  return parseApiDate(value)?.getTime() ?? Number.NaN;
+}
+
+function toDate(value: string | number | Date | null | undefined): Date | null {
+  return parseApiDate(value);
 }
