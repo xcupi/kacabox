@@ -846,6 +846,13 @@ def run_engine8_analyzers(
                                 iocs[k].append(v)
             au3_meta["pe_children_analyzed"] = child_analyses
             extra_meta["autoit_unpacker"] = au3_meta
+            au3_script = au3_meta.get("script_analysis") or {}
+            for u in au3_script.get("urls", []):
+                if u not in iocs["urls"]:
+                    iocs["urls"].append(u)
+            for d in au3_script.get("domains", []):
+                if d not in iocs["domains"]:
+                    iocs["domains"].append(d)
             indicators.append(
                 {
                     "severity": "malicious",
@@ -859,6 +866,28 @@ def run_engine8_analyzers(
                     "evidence": {"entries": [e["filename"] for e in au3_meta["entries"]]},
                 }
             )
+            if au3_script.get("dll_calls") or au3_script.get("urls"):
+                indicators.append(
+                    {
+                        "severity": "malicious",
+                        "category": "Execution / Command and Control",
+                        "title": "Decompiled AutoIt3 Script C2 Download / Native DllCall Execution",
+                        "description": (
+                            f"Recovered AutoIt3 script references domain(s) {au3_script.get('domains', [])} "
+                            f"and invokes DLL(s) {au3_script.get('dlls_called', [])}."
+                        ),
+                        "mitre_tactic": "Execution",
+                        "mitre_technique": "T1055",
+                        "score_weight": 55,
+                        "source": "static",
+                        "evidence": {
+                            "domains": au3_script.get("domains", []),
+                            "urls": au3_script.get("urls", [])[:10],
+                            "dll_calls": au3_script.get("dll_calls", [])[:10],
+                            "hex_decoded_strings": au3_script.get("hex_decoded_strings", [])[:10],
+                        },
+                    }
+                )
 
     # 8b. PyInstaller MEI CArchive Unpacker
     if _depth == 0:
@@ -929,40 +958,40 @@ def run_engine8_analyzers(
     if sahf_res:
         extra_meta["sahf_rol_adc_solver"] = sahf_res
 
-    # 8e2. Wave-4 PE/DOS/py2exe/Stack-VM/RSDS/Ordinal-Chain/CryptoAPI Analyzers (run before slow sidechannel)
-    from app.services.analyzers.pe_wave4_solvers import run_wave4_pe_analyzers
+    # 8e2-8e4. Optional Legacy CTF PE Solvers (disabled in default production SOC mode)
+    from app.services.analyzers import ctf_solvers_enabled
 
-    w4_meta, w4_inds, w4_iocs = run_wave4_pe_analyzers(pe, data, filename, _depth)
-    extra_meta.update(w4_meta)
-    indicators.extend(w4_inds)
-    for k in ("urls", "domains", "ips"):
-        for v in w4_iocs.get(k, []):
-            if v not in iocs[k]:
-                iocs[k].append(v)
+    w4_meta: dict[str, Any] = {}
+    w5_meta: dict[str, Any] = {}
+    w6_meta: dict[str, Any] = {}
+    if ctf_solvers_enabled():
+        from app.services.analyzers.pe_wave4_solvers import run_wave4_pe_analyzers
+        from app.services.analyzers.pe_wave5_solvers import run_wave5_pe_analyzers
+        from app.services.analyzers.pe_wave6_solvers import run_wave6_pe_analyzers
 
-    # 8e3. Wave-5 PE Solvers (Reverse Rolling-XOR, Fletcher-16 SMC, .rsrc EP Timestamp Spec,
-    #      Mutating Export DLL + RC4, CLR-Detour MUD, Subleq OISC VM, Delphi PRNG Downloader)
-    from app.services.analyzers.pe_wave5_solvers import run_wave5_pe_analyzers
+        w4_meta, w4_inds, w4_iocs = run_wave4_pe_analyzers(pe, data, filename, _depth)
+        extra_meta.update(w4_meta)
+        indicators.extend(w4_inds)
+        for k in ("urls", "domains", "ips"):
+            for v in w4_iocs.get(k, []):
+                if v not in iocs[k]:
+                    iocs[k].append(v)
 
-    w5_meta, w5_inds, w5_iocs = run_wave5_pe_analyzers(pe, data, filename, _depth)
-    extra_meta.update(w5_meta)
-    indicators.extend(w5_inds)
-    for k in ("urls", "domains", "ips"):
-        for v in w5_iocs.get(k, []):
-            if v not in iocs[k]:
-                iocs[k].append(v)
+        w5_meta, w5_inds, w5_iocs = run_wave5_pe_analyzers(pe, data, filename, _depth)
+        extra_meta.update(w5_meta)
+        indicators.extend(w5_inds)
+        for k in ("urls", "domains", "ips"):
+            for v in w5_iocs.get(k, []):
+                if v not in iocs[k]:
+                    iocs[k].append(v)
 
-    # 8e4. Wave-6 PE Solvers (.NET System.Random, ConfuserEx Normal, Heaven's Gate WoW64,
-    #      VEH Chunked Script Editor, Hypervisor EPT VM, Multi-PE BRICK Resource)
-    from app.services.analyzers.pe_wave6_solvers import run_wave6_pe_analyzers
-
-    w6_meta, w6_inds, w6_iocs = run_wave6_pe_analyzers(pe, data, filename, _depth)
-    extra_meta.update(w6_meta)
-    indicators.extend(w6_inds)
-    for k in ("urls", "domains", "ips"):
-        for v in w6_iocs.get(k, []):
-            if v not in iocs[k]:
-                iocs[k].append(v)
+        w6_meta, w6_inds, w6_iocs = run_wave6_pe_analyzers(pe, data, filename, _depth)
+        extra_meta.update(w6_meta)
+        indicators.extend(w6_inds)
+        for k in ("urls", "domains", "ips"):
+            for v in w6_iocs.get(k, []):
+                if v not in iocs[k]:
+                    iocs[k].append(v)
 
     # 8f. Unicorn x86 Instruction-Count Side-Channel Solver (only if not already solved statically & uses fs:[0x30]/PEB or larger checker)
     if _depth == 0 and not sahf_res and not xor_hits and not w4_meta and not w5_meta and not w6_meta and len(data) >= 4096:

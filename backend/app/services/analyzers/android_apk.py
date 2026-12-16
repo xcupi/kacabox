@@ -272,22 +272,62 @@ def analyze_android_apk(data: bytes, filename: str = "") -> tuple[dict[str, Any]
             names = zf.namelist()
             meta["entry_count"] = len(names)
 
+            manifest_parsed: dict[str, Any] = {}
             if "AndroidManifest.xml" in names:
+                from app.services.analyzers.android_dex_spyware import parse_android_manifest_axml
+
                 axml = zf.read("AndroidManifest.xml")
+                manifest_parsed = parse_android_manifest_axml(axml)
                 axml_strs = _extract_axml_strings(axml)
                 for s in axml_strs:
                     for pm in ANDROID_PERM_RE.findall(s):
                         permissions.add(pm)
+                for pm in manifest_parsed.get("permissions", []):
+                    permissions.add(pm)
+                meta["manifest"] = manifest_parsed
+                meta["package_name"] = manifest_parsed.get("package_name", "")
+                meta["services"] = manifest_parsed.get("services", [])
+                meta["receivers"] = manifest_parsed.get("receivers", [])
+                meta["activities"] = manifest_parsed.get("activities", [])
                 meta["manifest_strings"] = axml_strs[:40]
                 meta["permissions"] = sorted(permissions)
+                if len(manifest_parsed.get("dangerous_permissions", [])) >= 4:
+                    indicators.append(
+                        {
+                            "severity": "malicious",
+                            "category": "Mobile / Android Surveillance",
+                            "title": "High-Risk Android Spyware Permission Cluster",
+                            "description": (
+                                f"Requests {len(manifest_parsed['dangerous_permissions'])} sensitive spyware permissions: "
+                                f"{', '.join(manifest_parsed['dangerous_permissions'][:8])}."
+                            ),
+                            "mitre_tactic": "Collection",
+                            "mitre_technique": "T1412",
+                            "score_weight": 35,
+                            "source": "static",
+                        }
+                    )
 
             if "classes.dex" in names:
+                from app.services.analyzers.android_dex_spyware import analyze_dex_spyware
+
                 dex = zf.read("classes.dex")
                 meta["dex_size"] = len(dex)
                 for m in URL_RE.findall(dex):
                     urls.add(m.decode("ascii", errors="ignore"))
                 for m in EMAIL_RE.findall(dex):
                     emails.add(m.decode("ascii", errors="ignore"))
+                dex_spy_meta, dex_spy_inds, dex_spy_iocs = analyze_dex_spyware(
+                    dex, package_name=manifest_parsed.get("package_name", "")
+                )
+                if dex_spy_meta:
+                    meta["dex_spyware"] = dex_spy_meta
+                    indicators.extend(dex_spy_inds)
+                    for u in dex_spy_iocs.get("urls", []):
+                        urls.add(u)
+                    for d in dex_spy_iocs.get("domains", []):
+                        if d not in iocs["domains"]:
+                            iocs["domains"].append(d)
                 # Capture interesting JNI / class names
                 jni_hits = [
                     m.decode("ascii", errors="ignore")

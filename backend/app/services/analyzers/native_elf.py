@@ -688,42 +688,46 @@ def analyze_elf_deep(data: bytes, filename: str = "sample.elf") -> tuple[dict[st
             }
         )
 
-    from app.services.analyzers.wave6_formats import analyze_elf64_self_mutating_magic
-
-    magic_mut = analyze_elf64_self_mutating_magic(elf, data) if is_64 else None
-    if magic_mut:
-        indicators.append(
-            {
-                "severity": "malicious",
-                "category": "Defense Evasion / Self-Modifying Code",
-                "title": "ELF64 Self-Mutating Trial Table Decrypted & Simulated",
-                "description": f"Solved 33 check functions across {magic_mut['trials_simulated']} trials -> {magic_mut['recovered_flag']}.",
-                "mitre_tactic": "Defense Evasion",
-                "mitre_technique": "T1027",
-                "score_weight": 85,
-                "source": "static",
-                "evidence": magic_mut,
-            }
-        )
-
-    from app.services.analyzers.wave8_formats import analyze_break_elf32
+    from app.services.analyzers import ctf_solvers_enabled
     from app.services.analyzers.elf_postex_agent import analyze_elf_postex_agent
 
-    break_res = analyze_break_elf32(data, filename) if not is_64 else None
-    if break_res:
-        indicators.append(
-            {
-                "severity": "malicious",
-                "category": "Defense Evasion / Anti-Debugging",
-                "title": "Self-Tracing ELF32 Multi-Stage AES + LFSR-Feistel + ModInv Solved",
-                "description": f"Recovered multi-stage secret: {break_res.get('recovered_flag')}.",
-                "mitre_tactic": "Defense Evasion",
-                "mitre_technique": "T1622",
-                "score_weight": 85,
-                "source": "static",
-                "evidence": break_res,
-            }
-        )
+    magic_mut = None
+    break_res = None
+    if ctf_solvers_enabled():
+        from app.services.analyzers.wave6_formats import analyze_elf64_self_mutating_magic
+        from app.services.analyzers.wave8_formats import analyze_break_elf32
+
+        magic_mut = analyze_elf64_self_mutating_magic(elf, data) if is_64 else None
+        if magic_mut:
+            indicators.append(
+                {
+                    "severity": "malicious",
+                    "category": "Defense Evasion / Self-Modifying Code",
+                    "title": "ELF64 Self-Mutating Trial Table Decrypted & Simulated",
+                    "description": f"Solved 33 check functions across {magic_mut['trials_simulated']} trials -> {magic_mut['recovered_flag']}.",
+                    "mitre_tactic": "Defense Evasion",
+                    "mitre_technique": "T1027",
+                    "score_weight": 85,
+                    "source": "static",
+                    "evidence": magic_mut,
+                }
+            )
+
+        break_res = analyze_break_elf32(data, filename) if not is_64 else None
+        if break_res:
+            indicators.append(
+                {
+                    "severity": "malicious",
+                    "category": "Defense Evasion / Anti-Debugging",
+                    "title": "Self-Tracing ELF32 Multi-Stage AES + LFSR-Feistel + ModInv Solved",
+                    "description": f"Recovered multi-stage secret: {break_res.get('recovered_flag')}.",
+                    "mitre_tactic": "Defense Evasion",
+                    "mitre_technique": "T1622",
+                    "score_weight": 85,
+                    "source": "static",
+                    "evidence": break_res,
+                }
+            )
 
     postex_res, postex_inds, postex_iocs = analyze_elf_postex_agent(elf, data) if is_64 else (None, [], {})
     if postex_res:

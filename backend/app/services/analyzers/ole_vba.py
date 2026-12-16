@@ -14,7 +14,7 @@ URL_RE = re.compile(r"https?://[a-zA-Z0-9._~:/?#\[\]@!$&'()+,;=%-]{5,256}")
 DOMAIN_RE = re.compile(r"\b(?:[a-zA-Z0-9-]{2,63}\.)+(?:com|net|org|io|ru|cn|xyz|top|tk|info|biz|cc|pw|su|co|id|de|fr|uk|nl|pl|br|jp|ca|au|es|it|se|ch|at|be|cz|dk|fi|gr|hu|ie|il|in|kr|mx|no|nz|pt|ro|sk|tr|ua|za)\b", re.IGNORECASE)
 WMI_CLASS_RE = re.compile(r"\b(Win32_[A-Za-z0-9_]+)\b", re.IGNORECASE)
 VBA_AUTOEXEC_RE = re.compile(
-    r"\bSub\s+(Document_Open|AutoOpen|Auto_Open|Workbook_Open|Document_Close|AutoClose|AutoExec)\s*\(",
+    r"\b(?:Sub|Function)\s+(Document_Open|AutoOpen|Auto_Open|Workbook_Open|Document_Close|AutoClose|AutoExec)\s*\(",
     re.IGNORECASE,
 )
 
@@ -34,6 +34,69 @@ def _rc4_crypt(key: bytes, data: bytes) -> bytes:
         s[i], s[j] = s[j], s[i]
         out.append(b ^ s[(s[i] + s[j]) % 256])
     return bytes(out)
+
+
+def _vba_rbyte_sbox_crypt(key: bytes, data: bytes) -> bytes:
+    """Unflattened VBA `RByteEncrypt` S-box variant (in-place KSA/PRGA without temp B increment)."""
+    s = list(range(256))
+    for i in range(256):
+        d = s[i]
+        s[i] = s[(s[i] + key[i % len(key)]) % 256]
+        s[(s[i] + key[i % len(key)]) % 256] = d
+    c = 0
+    out = bytearray(data)
+    for i in range(len(out)):
+        c = (c + s[1]) % 256
+        s[1] = s[c]
+        s[c] = s[1]
+        out[i] ^= s[(s[1] + s[c]) % 256]
+    return bytes(out)
+
+
+def _decrypt_vba_rc4_calls(vba_code: str) -> list[dict[str, str]]:
+    """Statically detect & decrypt VBA RC4 / `RByteEncrypt` string-obfuscation calls."""
+    if not vba_code or ("Mod 256" not in vba_code and "mod 256" not in vba_code.lower()):
+        return []
+    fn_names: list[str] = []
+    for m in re.finditer(
+        r"(?i)\bFunction\s+([A-Za-z_][A-Za-z0-9_]*)\s*\([^)]*As\s+String[^)]*,[^)]*As\s+String\s*\)",
+        vba_code,
+    ):
+        fn = m.group(1)
+        if fn not in fn_names:
+            fn_names.append(fn)
+    if not fn_names:
+        return []
+
+    decrypted: list[dict[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for fn in fn_names[:4]:
+        call_re = re.compile(rf'\b{re.escape(fn)}\s*\(\s*"([^"]+)"\s*,\s*"([^"]+)"\s*\)')
+        for m in call_re.finditer(vba_code):
+            ct_s, key_s = m.group(1), m.group(2)
+            if not ct_s or not key_s:
+                continue
+            try:
+                ct_b = ct_s.encode("cp1252")
+                key_b = key_s.encode("cp1252")
+            except Exception:
+                ct_b = ct_s.encode("latin1", errors="ignore")
+                key_b = key_s.encode("latin1", errors="ignore")
+            best_txt: str | None = None
+            best_alg = ""
+            for alg_name, crypt_fn in (("rc4", _rc4_crypt), ("vba_rbyte_sbox", _vba_rbyte_sbox_crypt)):
+                cand_b = crypt_fn(key_b, ct_b)
+                printable = sum(32 <= b < 127 for b in cand_b)
+                if len(cand_b) >= 4 and (printable / len(cand_b)) >= 0.85:
+                    cand_txt = cand_b.decode("ascii", errors="ignore").strip()
+                    if len(cand_txt) >= 4:
+                        best_txt = cand_txt
+                        best_alg = alg_name
+                        break
+            if best_txt and (key_s, best_txt) not in seen:
+                seen.add((key_s, best_txt))
+                decrypted.append({"function": fn, "algorithm": best_alg, "key": key_s, "plaintext": best_txt})
+    return decrypted
 
 
 def _try_decode_ps_b64(b64_text: str) -> str | None:
@@ -395,8 +458,20 @@ def analyze_ole2_vba(data: bytes, filename: str = "document.doc") -> tuple[dict[
         jscript_analysis["carved_size_bytes"] = len(carved_script_text)
         jscript_analysis["carved_preview"] = carved_script_text[:1500]
 
+    # Decrypt VBA RC4 / RByteEncrypt string-obfuscation calls statically
+    decrypted_vba_strings = _decrypt_vba_rc4_calls(norm_vba)
+    decrypted_vba_blob = "\n".join(d["plaintext"] for d in decrypted_vba_strings)
+
     # Combine all decoded text for WMI classes, URLs, domains, and Emotet/malware family classification
-    full_decoded = deobf_vba + "\n" + "\n".join(deobf_streams_text) + "\n" + "\n".join(decoded_powershell)
+    full_decoded = (
+        deobf_vba
+        + "\n"
+        + "\n".join(deobf_streams_text)
+        + "\n"
+        + "\n".join(decoded_powershell)
+        + "\n"
+        + decrypted_vba_blob
+    )
     for m in WMI_CLASS_RE.finditer(full_decoded):
         wmi_classes.add(m.group(1))
     # Also recognize split WMI class name in MalDoc101 (win32_ + roubhaol.joefwoefcheaw ("p") + rocess -> Win32_Process)
@@ -438,6 +513,8 @@ def analyze_ole2_vba(data: bytes, filename: str = "document.doc") -> tuple[dict[
         executed_programs.append("cscript")
     if "cmd.exe" in fl:
         executed_programs.append("cmd.exe")
+    if "mshta" in fl:
+        executed_programs.append("mshta.exe")
 
     inferred_family = None
     if (
@@ -472,23 +549,27 @@ def analyze_ole2_vba(data: bytes, filename: str = "document.doc") -> tuple[dict[
             }
         )
 
-    from app.services.analyzers.wave8_formats import analyze_ole_vba_userform_xor
+    from app.services.analyzers import ctf_solvers_enabled
 
-    uf_xor = analyze_ole_vba_userform_xor(data, filename)
-    if uf_xor:
-        indicators.append(
-            {
-                "severity": "suspicious",
-                "category": "Defense Evasion / Steganography",
-                "title": "OLE2 VBA UserForm Odd-Byte XOR PNG Payload Extracted",
-                "description": f"Extracted {uf_xor['extracted_png_size']}-byte PNG via XOR key {uf_xor['xor_key']}; flag={uf_xor.get('recovered_flag')}.",
-                "mitre_tactic": "Defense Evasion",
-                "mitre_technique": "T1140",
-                "score_weight": 55,
-                "source": "static",
-                "evidence": uf_xor,
-            }
-        )
+    uf_xor = None
+    if ctf_solvers_enabled():
+        from app.services.analyzers.wave8_formats import analyze_ole_vba_userform_xor
+
+        uf_xor = analyze_ole_vba_userform_xor(data, filename)
+        if uf_xor:
+            indicators.append(
+                {
+                    "severity": "suspicious",
+                    "category": "Defense Evasion / Steganography",
+                    "title": "OLE2 VBA UserForm Odd-Byte XOR PNG Payload Extracted",
+                    "description": f"Extracted {uf_xor['extracted_png_size']}-byte PNG via XOR key {uf_xor['xor_key']}; flag={uf_xor.get('recovered_flag')}.",
+                    "mitre_tactic": "Defense Evasion",
+                    "mitre_technique": "T1140",
+                    "score_weight": 55,
+                    "source": "static",
+                    "evidence": uf_xor,
+                }
+            )
 
     result = {
         "stream_count": len(streams_info),
@@ -507,6 +588,7 @@ def analyze_ole2_vba(data: bytes, filename: str = "document.doc") -> tuple[dict[
         "inferred_family": inferred_family,
         "dropped_files": dropped_files,
         "decryption_keys": decryption_keys,
+        "decrypted_vba_strings": decrypted_vba_strings[:30],
         "decoded_powershell": decoded_powershell[:10],
         "jscript_stage": jscript_analysis,
         "vba_code_preview": combined_vba[:4000],

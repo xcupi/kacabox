@@ -2837,34 +2837,39 @@ def analyze_pe_deep(
                 if v not in iocs[k]:
                     iocs[k].append(v)
     else:
-        from app.services.analyzers.pe_wave5_solvers import run_wave5_pe_analyzers
-        from app.services.analyzers.pe_wave6_solvers import run_wave6_pe_analyzers
+        from app.services.analyzers import ctf_solvers_enabled
 
-        for runner in (run_wave5_pe_analyzers, run_wave6_pe_analyzers):
-            wm, wi, wiocs = runner(pe, data, filename, _depth)
-            result.update(wm)
-            indicators.extend(wi)
-            for k in ("urls", "domains", "ips"):
-                for v in wiocs.get(k, []):
-                    if v not in iocs[k]:
-                        iocs[k].append(v)
+        if ctf_solvers_enabled():
+            from app.services.analyzers.pe_wave5_solvers import run_wave5_pe_analyzers
+            from app.services.analyzers.pe_wave6_solvers import run_wave6_pe_analyzers
 
-    # Wave-7 & Wave-8 PE Analyzers (PE32 & PE64: .NET, Crinkler, PyInstaller/GF(2),
-    # AVX2 SIMD VM, UPX-repair, AutoIt EA06 QR, WSL1 ELF resource, WMI MOF/NSIS)
+            for runner in (run_wave5_pe_analyzers, run_wave6_pe_analyzers):
+                wm, wi, wiocs = runner(pe, data, filename, _depth)
+                result.update(wm)
+                indicators.extend(wi)
+                for k in ("urls", "domains", "ips"):
+                    for v in wiocs.get(k, []):
+                        if v not in iocs[k]:
+                            iocs[k].append(v)
+
+    # PE32 & PE64 real-world analyzers (NSIS/Electron, COM/.NET interop) + optional legacy CTF solvers
     if _depth == 0:
-        from app.services.analyzers.pe_wave7_solvers import run_wave7_pe_analyzers
-        from app.services.analyzers.pe_wave8_solvers import run_wave8_pe_analyzers
+        from app.services.analyzers import ctf_solvers_enabled
         from app.services.analyzers.nsis_electron_stealer import analyze_nsis_electron_stealer
         from app.services.analyzers.com_dotnet_interop import analyze_com_dotnet_interop
 
-        for runner in (run_wave7_pe_analyzers, run_wave8_pe_analyzers):
-            wm, wi, wiocs = runner(pe, data, filename, _depth)
-            result.update(wm)
-            indicators.extend(wi)
-            for k in ("urls", "domains", "ips"):
-                for v in wiocs.get(k, []):
-                    if v not in iocs[k]:
-                        iocs[k].append(v)
+        if ctf_solvers_enabled():
+            from app.services.analyzers.pe_wave7_solvers import run_wave7_pe_analyzers
+            from app.services.analyzers.pe_wave8_solvers import run_wave8_pe_analyzers
+
+            for runner in (run_wave7_pe_analyzers, run_wave8_pe_analyzers):
+                wm, wi, wiocs = runner(pe, data, filename, _depth)
+                result.update(wm)
+                indicators.extend(wi)
+                for k in ("urls", "domains", "ips"):
+                    for v in wiocs.get(k, []):
+                        if v not in iocs[k]:
+                            iocs[k].append(v)
 
         # Authenticode SpcSpOpusInfo + NSIS-3 + Electron ASAR Multi-Layer JS Stealer Analyzer
         ne_meta, ne_inds, ne_iocs = analyze_nsis_electron_stealer(pe, data)
@@ -2929,8 +2934,6 @@ def analyze_pe_deep(
 
         # Native-to-.NET COM Interop & Linear-Keygen Payload Analyzer (PE64)
         if is_64:
-            from app.services.analyzers.go_pe_analyzer import analyze_go_pe
-
             rc_meta, rc_inds, rc_iocs = analyze_pe_rcdata_aes_and_crt_strings(pe, data, filename=filename)
             if rc_meta:
                 result["pe_rcdata_aes_crt"] = rc_meta
@@ -2948,13 +2951,16 @@ def analyze_pe_deep(
                     if v not in iocs[k]:
                         iocs[k].append(v)
 
-            go_meta, go_inds, go_iocs = analyze_go_pe(pe, data)
-            if go_meta:
-                result["go_pe_analysis"] = go_meta
-                indicators.extend(go_inds)
-                for k in ("urls", "domains", "ips"):
-                    for v in go_iocs.get(k, []):
-                        if v not in iocs[k]:
-                            iocs[k].append(v)
+        # Go PE32/PE64 Static Analyzer (.gopclntab + Capstone x86/x64)
+        from app.services.analyzers.go_pe_analyzer import analyze_go_pe
+
+        go_meta, go_inds, go_iocs = analyze_go_pe(pe, data)
+        if go_meta:
+            result["go_pe_analysis"] = go_meta
+            indicators.extend(go_inds)
+            for k in ("urls", "domains", "ips"):
+                for v in go_iocs.get(k, []):
+                    if v not in iocs[k]:
+                        iocs[k].append(v)
 
     return result, indicators, iocs

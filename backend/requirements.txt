@@ -26,4 +26,5 @@ msoffcrypto-tool>=5.4.2
 XLMMacroDeobfuscator>=0.2.7
 LnkParse3>=1.4.0
 pyzipper>=0.3.6
+pypdf>=5.0.0
 pytest>=8.3.0

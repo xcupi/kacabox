@@ -8,10 +8,170 @@ Implements Agner Fog's RanRot-B stream PRNG and the EA06 LZSS bitstream decoder.
 from __future__ import annotations
 
 import hashlib
+import re
 import struct
 from typing import Any
 
 AU3_EA06_MAGIC = b"AU3!EA06"
+
+_AU3_OPS: dict[int, str] = {
+    0x40: ",",
+    0x41: "=",
+    0x42: ">",
+    0x43: "<",
+    0x44: "<>",
+    0x45: ">=",
+    0x46: "<=",
+    0x47: "(",
+    0x48: ")",
+    0x49: "+",
+    0x4A: "-",
+    0x4B: "/",
+    0x4C: "*",
+    0x4D: "&",
+    0x4E: "[",
+    0x4F: "]",
+    0x50: "==",
+    0x51: "^",
+    0x52: "+=",
+    0x53: "-=",
+    0x54: "/=",
+    0x55: "*=",
+    0x56: "&=",
+    0x57: "?",
+    0x58: ":",
+}
+_AU3_URL_RE = re.compile(r"https?://[A-Za-z0-9._~:/?#\[\]@!$&()*+,;=%-]{4,256}")
+_AU3_DOMAIN_RE = re.compile(r"https?://([A-Za-z0-9.-]+\.[A-Za-z]{2,24})")
+_AU3_HEX_STR_RE = re.compile(r"0x([0-9a-fA-F]{8,512})")
+_AU3_DLLCALL_RE = re.compile(
+    r'DllCall\s*\(\s*"([^"]+)"\s*,\s*"([^"]+)"\s*,\s*"([^"]+)"',
+    re.IGNORECASE,
+)
+
+
+def decompile_autoit_tok(tok_bytes: bytes) -> dict[str, Any] | None:
+    """Detokenize an AutoIt3 EA06 .tok script stream and extract URLs, hex strings, and DllCall targets."""
+    if len(tok_bytes) < 8:
+        return None
+    line_count = struct.unpack_from("<I", tok_bytes, 0)[0]
+    if line_count == 0 or line_count > 500_000:
+        return None
+
+    pos = 4
+    lines: list[str] = []
+    cur: list[str] = []
+    string_literals: list[str] = []
+    total = len(tok_bytes)
+
+    def _read_u16_xor(n_chars: int) -> str | None:
+        nonlocal pos
+        byte_len = n_chars * 2
+        if n_chars > 65536 or pos + byte_len > total:
+            return None
+        chars = [
+            chr((struct.unpack_from("<H", tok_bytes, pos + i * 2)[0] ^ n_chars) & 0xFFFF)
+            for i in range(n_chars)
+        ]
+        pos += byte_len
+        return "".join(chars)
+
+    while pos < total and len(lines) <= line_count + 5:
+        op = tok_bytes[pos]
+        pos += 1
+        if op == 0x7F:
+            lines.append(" ".join(cur))
+            cur = []
+        elif op == 0x05:
+            if pos + 4 > total:
+                break
+            cur.append(str(struct.unpack_from("<i", tok_bytes, pos)[0]))
+            pos += 4
+        elif op == 0x10:
+            if pos + 8 > total:
+                break
+            cur.append(str(struct.unpack_from("<q", tok_bytes, pos)[0]))
+            pos += 8
+        elif op == 0x20:
+            if pos + 8 > total:
+                break
+            cur.append(str(struct.unpack_from("<d", tok_bytes, pos)[0]))
+            pos += 8
+        elif op in (0x00, 0x01):
+            if pos + 4 > total:
+                break
+            idx = struct.unpack_from("<I", tok_bytes, pos)[0]
+            pos += 4
+            cur.append(f"__au3_id_{op}_{idx}")
+        elif 0x30 <= op <= 0x37:
+            if pos + 4 > total:
+                break
+            n = struct.unpack_from("<I", tok_bytes, pos)[0]
+            pos += 4
+            s = _read_u16_xor(n)
+            if s is None:
+                break
+            if op == 0x32:
+                cur.append(f"@{s}")
+            elif op == 0x33:
+                cur.append(f"${s}")
+            elif op == 0x35:
+                cur.append(f".{s}")
+            elif op == 0x36:
+                string_literals.append(s)
+                escaped = s.replace('"', '""')
+                cur.append(f'"{escaped}"')
+            else:
+                cur.append(s)
+        elif op in _AU3_OPS:
+            cur.append(_AU3_OPS[op])
+        else:
+            # Unknown opcode: stop gracefully while preserving everything decoded so far
+            break
+
+    if cur:
+        lines.append(" ".join(cur))
+
+    source = "\n".join(lines)
+    if not source.strip():
+        return None
+
+    urls = sorted({u for s in string_literals for u in _AU3_URL_RE.findall(s)} | set(_AU3_URL_RE.findall(source)))
+    domains = sorted({m.group(1).lower() for u in urls if (m := _AU3_DOMAIN_RE.match(u))})
+
+    hex_decoded: list[dict[str, str]] = []
+    seen_hex: set[str] = set()
+    for s in string_literals:
+        for m in _AU3_HEX_STR_RE.finditer(s):
+            hx = m.group(1)
+            if len(hx) % 2 != 0 or hx in seen_hex:
+                continue
+            try:
+                raw = bytes.fromhex(hx)
+                txt = raw.decode("utf-8")
+                if txt and all(32 <= ord(ch) <= 126 or ch in "\r\n\t" for ch in txt):
+                    seen_hex.add(hx)
+                    hex_decoded.append({"hex": f"0x{hx}", "decoded": txt})
+            except Exception:
+                continue
+
+    dll_calls: list[dict[str, str]] = []
+    dlls_called: list[str] = []
+    for m in _AU3_DLLCALL_RE.finditer(source):
+        dll, ret_t, fn = m.group(1), m.group(2), m.group(3)
+        dll_calls.append({"dll": dll, "return_type": ret_t, "function": fn})
+        if dll not in dlls_called:
+            dlls_called.append(dll)
+
+    return {
+        "line_count": len(lines),
+        "urls": urls[:50],
+        "domains": domains[:50],
+        "hex_decoded_strings": hex_decoded[:30],
+        "dll_calls": dll_calls[:30],
+        "dlls_called": dlls_called[:30],
+        "decompiled_source": source[:12000],
+    }
 
 
 class _RanRotB:
@@ -201,8 +361,19 @@ def unpack_autoit_ea06(pe_bytes: bytes) -> tuple[dict[str, Any], list[tuple[str,
     if not entries_meta:
         return {}, []
 
-    return {
+    script_analysis: dict[str, Any] | None = None
+    for entry_meta, (_, raw_payload) in zip(entries_meta, extracted):
+        if "AUTOIT SCRIPT" in entry_meta.get("type_tag", "").upper() or entry_meta.get("filename", "").lower().endswith(".tok"):
+            parsed = decompile_autoit_tok(raw_payload)
+            if parsed:
+                script_analysis = parsed
+                break
+
+    res: dict[str, Any] = {
         "format": "AutoIt3 AU3!EA06",
         "embedded_count": len(entries_meta),
         "entries": entries_meta,
-    }, extracted
+    }
+    if script_analysis:
+        res["script_analysis"] = script_analysis
+    return res, extracted

@@ -386,6 +386,18 @@ def analyze_pdf_deep(
         "cves_detected": sorted(cves),
         "cve_count": len(cves),
     }
+
+    # Deep /Launch, PowerShell deobfuscation, Dean Edwards JS unpacker & WMI persistence triage
+    from app.services.analyzers.pdf_actions_deobf import analyze_pdf_actions_and_payloads
+
+    act_summary, act_inds, act_iocs = analyze_pdf_actions_and_payloads(data, decoded_streams)
+    result.update(act_summary)
+    indicators.extend(act_inds)
+    for k in ("urls", "domains", "ips"):
+        for val in act_iocs.get(k, []):
+            if val not in iocs[k]:
+                iocs[k].append(val)
+
     return result, indicators, iocs
 
 
@@ -790,58 +802,64 @@ def analyze_pcap_http_and_pdf(
     indicators: list[dict[str, Any]] = []
 
     if len(data) >= 32 and data[:4] == b"\x0a\x0d\x0d\x0a":
-        from app.services.analyzers.wave6_formats import analyze_pcapng_modular_rat
-        from app.services.analyzers.wave7_formats import analyze_help_pcapng_keepass
-        from app.services.analyzers.wave8_formats import analyze_recrowd_pcapng
+        from app.services.analyzers import ctf_solvers_enabled
 
-        rat_2018 = analyze_pcapng_modular_rat(data, filename)
-        if rat_2018:
-            indicators.append(
-                {
-                    "severity": "malicious",
-                    "category": "Command and Control / Exfiltration",
-                    "title": "PCAPNG Modular RAT C2, SMB2 Pipe & Exfiltrated Archive Decrypted",
-                    "description": (
-                        f"Decrypted {rat_2018['sessions_decrypted']} session(s) ({rat_2018['messages_decrypted']} msgs), "
-                        f"recovered: {rat_2018.get('recovered_flag', '')}."
-                    ),
-                    "mitre_tactic": "Command and Control",
-                    "mitre_technique": "T1573",
-                    "score_weight": 95,
-                    "source": "static",
-                    "evidence": rat_2018,
-                }
-            )
-        keepass_pcap = analyze_help_pcapng_keepass(data, filename)
-        if keepass_pcap:
-            indicators.append(
-                {
-                    "severity": "malicious",
-                    "category": "Exfiltration / Credential Access",
-                    "title": "RC4 + LZNT1 Exfiltrated KeePass 1.x Database Decrypted",
-                    "description": f"Carved {keepass_pcap.get('kdb_size')}B KDB -> flag={keepass_pcap.get('recovered_flag')}.",
-                    "mitre_tactic": "Exfiltration",
-                    "mitre_technique": "T1041",
-                    "score_weight": 85,
-                    "source": "static",
-                    "evidence": keepass_pcap,
-                }
-            )
-        recrowd_res = analyze_recrowd_pcapng(data, filename)
-        if recrowd_res:
-            indicators.append(
-                {
-                    "severity": "malicious",
-                    "category": "Initial Access / Command and Control",
-                    "title": "WebDAV PROPFIND Shellcode + Multi-Stage RC4 Streams Decrypted",
-                    "description": f"Keys: {recrowd_res.get('stage1_rc4_key')} -> {recrowd_res.get('stage2_rc4_key')}; flag={recrowd_res.get('recovered_flag')}.",
-                    "mitre_tactic": "Command and Control",
-                    "mitre_technique": "T1573",
-                    "score_weight": 90,
-                    "source": "static",
-                    "evidence": recrowd_res,
-                }
-            )
+        rat_2018 = None
+        keepass_pcap = None
+        recrowd_res = None
+        if ctf_solvers_enabled():
+            from app.services.analyzers.wave6_formats import analyze_pcapng_modular_rat
+            from app.services.analyzers.wave7_formats import analyze_help_pcapng_keepass
+            from app.services.analyzers.wave8_formats import analyze_recrowd_pcapng
+
+            rat_2018 = analyze_pcapng_modular_rat(data, filename)
+            if rat_2018:
+                indicators.append(
+                    {
+                        "severity": "malicious",
+                        "category": "Command and Control / Exfiltration",
+                        "title": "PCAPNG Modular RAT C2, SMB2 Pipe & Exfiltrated Archive Decrypted",
+                        "description": (
+                            f"Decrypted {rat_2018['sessions_decrypted']} session(s) ({rat_2018['messages_decrypted']} msgs), "
+                            f"recovered: {rat_2018.get('recovered_flag', '')}."
+                        ),
+                        "mitre_tactic": "Command and Control",
+                        "mitre_technique": "T1573",
+                        "score_weight": 95,
+                        "source": "static",
+                        "evidence": rat_2018,
+                    }
+                )
+            keepass_pcap = analyze_help_pcapng_keepass(data, filename)
+            if keepass_pcap:
+                indicators.append(
+                    {
+                        "severity": "malicious",
+                        "category": "Exfiltration / Credential Access",
+                        "title": "RC4 + LZNT1 Exfiltrated KeePass 1.x Database Decrypted",
+                        "description": f"Carved {keepass_pcap.get('kdb_size')}B KDB -> flag={keepass_pcap.get('recovered_flag')}.",
+                        "mitre_tactic": "Exfiltration",
+                        "mitre_technique": "T1041",
+                        "score_weight": 85,
+                        "source": "static",
+                        "evidence": keepass_pcap,
+                    }
+                )
+            recrowd_res = analyze_recrowd_pcapng(data, filename)
+            if recrowd_res:
+                indicators.append(
+                    {
+                        "severity": "malicious",
+                        "category": "Initial Access / Command and Control",
+                        "title": "WebDAV PROPFIND Shellcode + Multi-Stage RC4 Streams Decrypted",
+                        "description": f"Keys: {recrowd_res.get('stage1_rc4_key')} -> {recrowd_res.get('stage2_rc4_key')}; flag={recrowd_res.get('recovered_flag')}.",
+                        "mitre_tactic": "Command and Control",
+                        "mitre_technique": "T1573",
+                        "score_weight": 90,
+                        "source": "static",
+                        "evidence": recrowd_res,
+                    }
+                )
         irc_cc_res, irc_cc_inds, irc_cc_iocs = _analyze_pcapng_irc_chacha20(data)
         if irc_cc_res:
             indicators.extend(irc_cc_inds)
@@ -1084,57 +1102,63 @@ def analyze_pcap_http_and_pdf(
                 }
             )
 
-    # Wave-7 & Wave-8 PCAP/PCAPNG Specialized Protocol Analyzers
-    from app.services.analyzers.wave7_formats import analyze_dnschess_pcap, analyze_help_pcapng_keepass
-    from app.services.analyzers.wave8_formats import analyze_recrowd_pcapng
+    # Optional legacy CTF PCAP/PCAPNG solvers (disabled in default production SOC mode)
+    from app.services.analyzers import ctf_solvers_enabled
 
-    dnschess_res = analyze_dnschess_pcap(data, filename)
-    if dnschess_res:
-        indicators.append(
-            {
-                "severity": "suspicious",
-                "category": "Command and Control",
-                "title": "DNS A-Record Covert Channel Keys Extracted",
-                "description": f"Recovered {dnschess_res['valid_dns_answers']} valid covert DNS A-record answers.",
-                "mitre_tactic": "Command and Control",
-                "mitre_technique": "T1071.004",
-                "score_weight": 60,
-                "source": "static",
-                "evidence": dnschess_res,
-            }
-        )
+    dnschess_res = None
+    keepass_pcap = None
+    recrowd_res = None
+    if ctf_solvers_enabled():
+        from app.services.analyzers.wave7_formats import analyze_dnschess_pcap, analyze_help_pcapng_keepass
+        from app.services.analyzers.wave8_formats import analyze_recrowd_pcapng
 
-    keepass_pcap = analyze_help_pcapng_keepass(data, filename)
-    if keepass_pcap:
-        indicators.append(
-            {
-                "severity": "malicious",
-                "category": "Exfiltration / Credential Access",
-                "title": "RC4 + LZNT1 Exfiltrated KeePass 1.x Database Decrypted",
-                "description": f"Carved {keepass_pcap.get('kdb_size')}B KDB -> flag={keepass_pcap.get('recovered_flag')}.",
-                "mitre_tactic": "Exfiltration",
-                "mitre_technique": "T1041",
-                "score_weight": 85,
-                "source": "static",
-                "evidence": keepass_pcap,
-            }
-        )
+        dnschess_res = analyze_dnschess_pcap(data, filename)
+        if dnschess_res:
+            indicators.append(
+                {
+                    "severity": "suspicious",
+                    "category": "Command and Control",
+                    "title": "DNS A-Record Covert Channel Keys Extracted",
+                    "description": f"Recovered {dnschess_res['valid_dns_answers']} valid covert DNS A-record answers.",
+                    "mitre_tactic": "Command and Control",
+                    "mitre_technique": "T1071.004",
+                    "score_weight": 60,
+                    "source": "static",
+                    "evidence": dnschess_res,
+                }
+            )
 
-    recrowd_res = analyze_recrowd_pcapng(data, filename)
-    if recrowd_res:
-        indicators.append(
-            {
-                "severity": "malicious",
-                "category": "Initial Access / Command and Control",
-                "title": "WebDAV PROPFIND Shellcode + Multi-Stage RC4 Streams Decrypted",
-                "description": f"Keys: {recrowd_res.get('stage1_rc4_key')} -> {recrowd_res.get('stage2_rc4_key')}; flag={recrowd_res.get('recovered_flag')}.",
-                "mitre_tactic": "Command and Control",
-                "mitre_technique": "T1573",
-                "score_weight": 90,
-                "source": "static",
-                "evidence": recrowd_res,
-            }
-        )
+        keepass_pcap = analyze_help_pcapng_keepass(data, filename)
+        if keepass_pcap:
+            indicators.append(
+                {
+                    "severity": "malicious",
+                    "category": "Exfiltration / Credential Access",
+                    "title": "RC4 + LZNT1 Exfiltrated KeePass 1.x Database Decrypted",
+                    "description": f"Carved {keepass_pcap.get('kdb_size')}B KDB -> flag={keepass_pcap.get('recovered_flag')}.",
+                    "mitre_tactic": "Exfiltration",
+                    "mitre_technique": "T1041",
+                    "score_weight": 85,
+                    "source": "static",
+                    "evidence": keepass_pcap,
+                }
+            )
+
+        recrowd_res = analyze_recrowd_pcapng(data, filename)
+        if recrowd_res:
+            indicators.append(
+                {
+                    "severity": "malicious",
+                    "category": "Initial Access / Command and Control",
+                    "title": "WebDAV PROPFIND Shellcode + Multi-Stage RC4 Streams Decrypted",
+                    "description": f"Keys: {recrowd_res.get('stage1_rc4_key')} -> {recrowd_res.get('stage2_rc4_key')}; flag={recrowd_res.get('recovered_flag')}.",
+                    "mitre_tactic": "Command and Control",
+                    "mitre_technique": "T1573",
+                    "score_weight": 90,
+                    "source": "static",
+                    "evidence": recrowd_res,
+                }
+            )
 
     ws_rev_res, ws_rev_inds, ws_rev_iocs = _analyze_ws_and_revshell_flows(flows)
     if ws_rev_res:

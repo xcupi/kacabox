@@ -29,7 +29,7 @@ from app.services.clamav_client import scan_bytes_clamav
 from app.services.scoring import compute_verdict_and_score
 from app.services.yara_manager import yara_manager
 
-URL_RE = re.compile(rb"https?://[a-zA-Z0-9._~:/?#\[\]@!$&'()*+,;=%-]{6,256}")
+URL_RE = re.compile(rb"https?://[a-zA-Z0-9._~:/?#\[\]@!$&()*+,;=%-]{6,256}")
 IPV4_RE = re.compile(rb"\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b")
 DOMAIN_RE = re.compile(
     rb"\b(?:[a-zA-Z0-9-]{2,63}\.)+(?:com|net|org|io|ru|cn|xyz|top|tk|info|biz|cc|pw|su|co|id|gov|edu|mil)\b"
@@ -82,7 +82,7 @@ def shannon_entropy(data: bytes) -> float:
         if c:
             p = c / length
             ent -= p * math.log2(p)
-    return round(ent, 4)
+    return round(ent, 5)
 
 
 def detect_file_type(data: bytes, filename: str) -> tuple[str, str]:
@@ -93,6 +93,12 @@ def detect_file_type(data: bytes, filename: str) -> tuple[str, str]:
         return "PE Executable (Windows)", "application/vnd.microsoft.portable-executable"
     if data.startswith(b"\x7fELF"):
         return "ELF Executable (Linux)", "application/x-elf"
+    if data[:4] in (b"\xcf\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xce"):
+        return "Mach-O Executable (macOS)", "application/x-mach-binary"
+    if data[:4] == b"\xca\xfe\xba\xbe" and not ext == ".class" and len(data) >= 28:
+        nfat = struct.unpack_from(">I", data, 4)[0]
+        if 1 <= nfat <= 12:
+            return "Universal Mach-O Executable (macOS)", "application/x-mach-binary"
     if data.startswith(b"%PDF-"):
         return "PDF Document", "application/pdf"
     if data.lstrip().startswith(b"{\\rtf"):
@@ -105,6 +111,10 @@ def detect_file_type(data: bytes, filename: str) -> tuple[str, str]:
         return "VHDX Virtual Hard Disk Image", "application/octet-stream"
     if data.startswith(b"regf"):
         return "Windows Registry Hive (REGF)", "application/octet-stream"
+    if data.startswith(b"!BDN"):
+        return "Microsoft Outlook OST/PST Mailbox", "application/vnd.ms-outlook"
+    if data.startswith(b"ADSEGMENTEDFILE"):
+        return "AccessData AD1 Forensic Image", "application/octet-stream"
     if data.startswith(b"NES\x1a"):
         return "iNES 6502 ROM", "application/octet-stream"
     if data.startswith(b"\x89PNG\r\n\x1a\n"):
@@ -119,7 +129,11 @@ def detect_file_type(data: bytes, filename: str) -> tuple[str, str]:
         return "16-bit x86 Boot Sector Image", "application/octet-stream"
     if data.startswith(b"\x4c\x00\x00\x00\x01\x14\x02\x00"):
         return "Windows Shortcut (LNK)", "application/x-ms-shortcut"
+    if data.startswith(b"\xe4\x52\x5c\x7b\x8c\xd8\xa7\x4d\xae\xb1\x53\x78\xd0\x29\x96\xd3"):
+        return "Microsoft OneNote Section (.one)", "application/onenote"
     if data.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
+        if ext == ".msg" or b"_\x00_\x00p\x00r\x00o\x00p\x00e\x00r\x00t\x00i\x00e\x00s\x00_\x00v\x00e\x00r\x00s\x00i\x00o\x00n" in data:
+            return "Microsoft Outlook Email Message (.msg)", "application/vnd.ms-outlook"
         return "OLE2 Compound Document (Office)", "application/x-ole-storage"
     if data.startswith(b"Cr24"):
         return "Chrome Extension Package (CRX)", "application/x-chrome-extension"
@@ -156,6 +170,7 @@ def _parse_pe(data: bytes) -> tuple[dict[str, Any], list[dict[str, Any]], str | 
             sections.append(
                 {
                     "name": name,
+                    "virtual_address": hex(sec.VirtualAddress),
                     "virtual_size": sec.Misc_VirtualSize,
                     "raw_size": sec.SizeOfRawData,
                     "entropy": ent,
@@ -177,7 +192,9 @@ def _parse_pe(data: bytes) -> tuple[dict[str, Any], list[dict[str, Any]], str | 
         meta["pe"] = {
             "machine": hex(pe.FILE_HEADER.Machine),
             "timestamp": pe.FILE_HEADER.TimeDateStamp,
+            "image_base": hex(pe.OPTIONAL_HEADER.ImageBase),
             "entry_point": hex(pe.OPTIONAL_HEADER.AddressOfEntryPoint),
+            "entry_point_va": hex(pe.OPTIONAL_HEADER.ImageBase + pe.OPTIONAL_HEADER.AddressOfEntryPoint),
             "imphash": imphash,
             "sections": sections,
             "imported_dlls": list(imports.keys()),
@@ -673,6 +690,66 @@ def run_quickscan(
             metadata["dotnet_pe"] = dn_meta
             indicators.extend(dn_inds)
             extra_analyzer_iocs.append(dn_iocs)
+            from app.services.analyzers.dotnet_stealer_il import analyze_dotnet_stealer_il
+
+            il_meta, il_inds, il_iocs = analyze_dotnet_stealer_il(data, filename)
+            if il_meta:
+                metadata["dotnet_stealer_il"] = il_meta
+                indicators.extend(il_inds)
+                extra_analyzer_iocs.append(il_iocs)
+            from app.services.analyzers.dotnet_rat_deep import analyze_dotnet_rat_deep
+
+            rat_meta, rat_inds, rat_iocs = analyze_dotnet_rat_deep(data, filename)
+            if rat_meta:
+                metadata["dotnet_rat_deep"] = rat_meta
+                indicators.extend(rat_inds)
+                extra_analyzer_iocs.append(rat_iocs)
+            from app.services.analyzers.dotnet_reactor_unpacker import analyze_dotnet_reactor_and_resources
+
+            dr_meta, dr_inds, dr_iocs, dr_children = analyze_dotnet_reactor_and_resources(
+                data, filename, recursive=extract_children
+            )
+            if dr_meta:
+                metadata["dotnet_reactor"] = dr_meta
+                indicators.extend(dr_inds)
+                extra_analyzer_iocs.append(dr_iocs)
+            if dr_children and extract_children:
+                unpacked_children.extend(dr_children)
+        from app.services.analyzers.pe_winhttp_stager import analyze_pe_winhttp_stager
+
+        wh_meta, wh_inds, wh_iocs = analyze_pe_winhttp_stager(data, filename)
+        if wh_meta:
+            metadata["pe_winhttp_stager"] = wh_meta
+            indicators.extend(wh_inds)
+            extra_analyzer_iocs.append(wh_iocs)
+        from app.services.analyzers.pe_ransomware_config import analyze_pe_ransomware_and_dropper
+
+        rc_meta, rc_inds, rc_iocs = analyze_pe_ransomware_and_dropper(data, filename)
+        if rc_meta:
+            metadata["pe_ransomware_config"] = rc_meta
+            indicators.extend(rc_inds)
+            extra_analyzer_iocs.append(rc_iocs)
+        from app.services.analyzers.pe_iat_dynamic_api import analyze_pe_iat_dynamic_api
+
+        iat_meta, iat_inds, iat_iocs = analyze_pe_iat_dynamic_api(data, filename)
+        if iat_meta:
+            metadata["pe_iat_dynamic_api"] = iat_meta
+            indicators.extend(iat_inds)
+            extra_analyzer_iocs.append(iat_iocs)
+        from app.services.analyzers.pe_native_backdoor import analyze_pe_native_backdoor
+
+        nb_meta, nb_inds, nb_iocs = analyze_pe_native_backdoor(data, filename)
+        if nb_meta:
+            metadata["pe_native_backdoor"] = nb_meta
+            indicators.extend(nb_inds)
+            extra_analyzer_iocs.append(nb_iocs)
+        from app.services.analyzers.pe64_cpp_stealer import analyze_pe64_cpp_stealer
+
+        cpp_meta, cpp_inds, cpp_iocs = analyze_pe64_cpp_stealer(data, filename)
+        if cpp_meta:
+            metadata["pe64_cpp_stealer"] = cpp_meta
+            indicators.extend(cpp_inds)
+            extra_analyzer_iocs.append(cpp_iocs)
     elif data.startswith(b"\x7fELF"):
         elf_meta, elf_inds = _parse_elf(data)
         metadata.update(elf_meta)
@@ -682,6 +759,20 @@ def run_quickscan(
             metadata["elf_deep"] = elf_deep
             indicators.extend(elf_deep_inds)
             extra_analyzer_iocs.append(elf_iocs)
+        from app.services.analyzers.elf_ransomware import analyze_elf_ransomware
+
+        elf_rw_meta, elf_rw_inds, elf_rw_iocs = analyze_elf_ransomware(data, filename)
+        if elf_rw_meta:
+            metadata["elf_ransomware"] = elf_rw_meta
+            indicators.extend(elf_rw_inds)
+            extra_analyzer_iocs.append(elf_rw_iocs)
+        from app.services.analyzers.elf_memfd_loader import analyze_elf_memfd_loader
+
+        elf_ml_meta, elf_ml_inds, elf_ml_iocs = analyze_elf_memfd_loader(data, filename)
+        if elf_ml_meta:
+            metadata["elf_memfd_loader"] = elf_ml_meta
+            indicators.extend(elf_ml_inds)
+            extra_analyzer_iocs.append(elf_ml_iocs)
         from app.services.analyzers.android_firmware import analyze_android_runtime_elf
 
         art_meta, art_inds, art_iocs = analyze_android_runtime_elf(data, filename)
@@ -692,11 +783,25 @@ def run_quickscan(
         esoteric = analyze_esoteric_or_broken_file(data, filename)
         if esoteric:
             metadata["deobfuscation"] = esoteric
+    elif "Mach-O" in file_type:
+        from app.services.analyzers.go_macho_analyzer import analyze_go_macho
+        from app.services.analyzers.macos_dmg_macho import analyze_macos_macho_binary
+
+        macho_meta, macho_inds, macho_iocs = analyze_macos_macho_binary(data, filename)
+        if macho_meta:
+            metadata["macos_macho"] = macho_meta
+            indicators.extend(macho_inds)
+            extra_analyzer_iocs.append(macho_iocs)
+        go_macho_meta, go_macho_inds, go_macho_iocs = analyze_go_macho(data, filename)
+        if go_macho_meta:
+            metadata["go_macho"] = go_macho_meta
+            indicators.extend(go_macho_inds)
+            extra_analyzer_iocs.append(go_macho_iocs)
     elif data.startswith(b"\x4c\x00\x00\x00\x01\x14\x02\x00") or filename.lower().endswith(".lnk"):
         lnk_meta, lnk_inds = _parse_lnk(data)
         metadata.update(lnk_meta)
         indicators.extend(lnk_inds)
-    elif data.startswith(b"%PDF-"):
+    elif b"%PDF-" in data[:1024]:
         pdf_meta, pdf_inds = _parse_pdf(data)
         metadata.update(pdf_meta)
         indicators.extend(pdf_inds)
@@ -732,17 +837,35 @@ def run_quickscan(
         if wasm_meta:
             metadata["wasm_analysis"] = wasm_meta
     elif len(data) >= 512 and data[510:512] == b"\x55\xaa":
+        from app.services.analyzers import ctf_solvers_enabled
         from app.services.analyzers.wave6_formats import analyze_bootsector_16bit, analyze_fat12_floppy_rssb
 
         if len(data) >= 1474560 or b"FAT12" in data[:128]:
-            floppy_meta = analyze_fat12_floppy_rssb(data, filename)
-            if floppy_meta:
-                metadata["fat12_floppy_analysis"] = floppy_meta
+            if ctf_solvers_enabled():
+                floppy_meta = analyze_fat12_floppy_rssb(data, filename)
+                if floppy_meta:
+                    metadata["fat12_floppy_analysis"] = floppy_meta
         else:
             boot_meta = analyze_bootsector_16bit(data, filename)
             if boot_meta:
                 metadata["bootsector_analysis"] = boot_meta
+    elif data.startswith(b"\xe4\x52\x5c\x7b\x8c\xd8\xa7\x4d\xae\xb1\x53\x78\xd0\x29\x96\xd3"):
+        from app.services.analyzers.msg_onenote_analyzer import analyze_onenote
+
+        one_meta, one_inds, one_iocs = analyze_onenote(data, filename)
+        if one_meta:
+            metadata["onenote_analysis"] = one_meta
+            indicators.extend(one_inds)
+            extra_analyzer_iocs.append(one_iocs)
     elif data.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
+        from app.services.analyzers.msg_onenote_analyzer import analyze_outlook_msg, is_outlook_msg
+
+        if is_outlook_msg(data):
+            msg_meta, msg_inds, msg_iocs = analyze_outlook_msg(data, filename)
+            if msg_meta:
+                metadata["outlook_msg"] = msg_meta
+                indicators.extend(msg_inds)
+                extra_analyzer_iocs.append(msg_iocs)
         off_meta, off_inds = _parse_office_macros(data, filename)
         metadata.update(off_meta)
         indicators.extend(off_inds)
@@ -763,6 +886,14 @@ def run_quickscan(
                 metadata["xlm_macro_deep"] = xlm_meta
                 indicators.extend(xlm_inds)
                 extra_analyzer_iocs.append(xlm_iocs)
+    elif data.startswith(b"\xca\xfe\xba\xbe") and filename.lower().endswith(".class"):
+        from app.services.analyzers.java_bytecode import analyze_java_jar_or_class
+
+        jvm_meta, jvm_inds, jvm_iocs = analyze_java_jar_or_class(data, filename)
+        if jvm_meta:
+            metadata["java_bytecode"] = jvm_meta
+            indicators.extend(jvm_inds)
+            extra_analyzer_iocs.append(jvm_iocs)
     elif data.startswith(b"Cr24"):
         crx_res = extract_crx_files(data)
         if crx_res:
@@ -775,13 +906,26 @@ def run_quickscan(
             off_meta, off_inds = _parse_office_macros(data, filename)
             metadata.update(off_meta)
             indicators.extend(off_inds)
+            from app.services.analyzers.ooxml_deep import analyze_ooxml_deep
+
+            ooxml_meta, ooxml_inds, ooxml_iocs = analyze_ooxml_deep(data, filename)
+            if ooxml_meta:
+                metadata["ooxml_deep"] = ooxml_meta
+                indicators.extend(ooxml_inds)
+                extra_analyzer_iocs.append(ooxml_iocs)
         elif filename.lower().endswith(".jar"):
             from app.services.analyzers.wave6_formats import analyze_jar_archive
             from app.services.analyzers.android_firmware import analyze_android_dex_jar
+            from app.services.analyzers.java_bytecode import analyze_java_jar_or_class
 
             jar_meta = analyze_jar_archive(data, filename)
             if jar_meta:
                 metadata["jar_analysis"] = jar_meta
+            jvm_meta, jvm_inds, jvm_iocs = analyze_java_jar_or_class(data, filename)
+            if jvm_meta:
+                metadata["java_bytecode"] = jvm_meta
+                indicators.extend(jvm_inds)
+                extra_analyzer_iocs.append(jvm_iocs)
             adj_meta, adj_inds, adj_iocs = analyze_android_dex_jar(data, filename)
             if adj_meta:
                 metadata["android_dex_deep"] = adj_meta
@@ -793,11 +937,14 @@ def run_quickscan(
                 metadata["android_apk"] = apk_meta
                 indicators.extend(apk_inds)
                 extra_analyzer_iocs.append(apk_iocs)
-            from app.services.analyzers.wave7_formats import analyze_flarebear_apk
+            from app.services.analyzers import ctf_solvers_enabled
 
-            fb_meta = analyze_flarebear_apk(data, filename)
-            if fb_meta:
-                metadata["flarebear_apk"] = fb_meta
+            if ctf_solvers_enabled():
+                from app.services.analyzers.wave7_formats import analyze_flarebear_apk
+
+                fb_meta = analyze_flarebear_apk(data, filename)
+                if fb_meta:
+                    metadata["flarebear_apk"] = fb_meta
         elif is_disk_triage_zip(data):
             triage_meta, triage_inds, triage_iocs = analyze_disk_triage_zip(
                 data, filename, zip_password=active_zip_pwd
@@ -807,16 +954,21 @@ def run_quickscan(
                 indicators.extend(triage_inds)
                 extra_analyzer_iocs.append(triage_iocs)
         else:
-            from app.services.analyzers.wave6_formats import analyze_fleggo_brick_zip
-            from app.services.analyzers.wave8_formats import analyze_tizen_tpk
+            from app.services.analyzers import ctf_solvers_enabled
 
-            tpk_meta = analyze_tizen_tpk(data, filename)
-            if tpk_meta:
-                metadata["tizen_tpk"] = tpk_meta
-            brick_meta = analyze_fleggo_brick_zip(data, filename) if not tpk_meta else None
-            if brick_meta:
-                metadata["fleggo_brick_archive"] = brick_meta
-            elif not tpk_meta and extract_children:
+            tpk_meta = None
+            brick_meta = None
+            if ctf_solvers_enabled():
+                from app.services.analyzers.wave6_formats import analyze_fleggo_brick_zip
+                from app.services.analyzers.wave8_formats import analyze_tizen_tpk
+
+                tpk_meta = analyze_tizen_tpk(data, filename)
+                if tpk_meta:
+                    metadata["tizen_tpk"] = tpk_meta
+                brick_meta = analyze_fleggo_brick_zip(data, filename) if not tpk_meta else None
+                if brick_meta:
+                    metadata["fleggo_brick_archive"] = brick_meta
+            if not brick_meta and not tpk_meta and extract_children:
                 zip_meta, zip_inds, unpacked_children = extract_archive_children(data, active_zip_pwd)
                 metadata.update(zip_meta)
                 indicators.extend(zip_inds)
@@ -827,6 +979,20 @@ def run_quickscan(
                     ext_meta, ext_inds = analyze_browser_extension(child_map)
                     metadata["browser_extension"] = ext_meta
                     indicators.extend(ext_inds)
+                from app.services.analyzers.python_package_implant import (
+                    analyze_python_package_implant,
+                    extract_python_package_modules,
+                )
+
+                pkg_name, py_mods = extract_python_package_modules(child_map)
+                if py_mods:
+                    py_pkg_meta, py_pkg_inds, py_pkg_iocs = analyze_python_package_implant(
+                        py_mods, package_name=pkg_name or filename
+                    )
+                    if py_pkg_meta:
+                        metadata["python_package_implant"] = py_pkg_meta
+                        indicators.extend(py_pkg_inds)
+                        extra_analyzer_iocs.append(py_pkg_iocs)
         if "disk_triage" not in metadata:
             esoteric = analyze_esoteric_or_broken_file(data, filename)
             if esoteric:
@@ -838,17 +1004,23 @@ def run_quickscan(
             indicators.extend(poly_inds)
             extra_analyzer_iocs.append(poly_iocs)
     elif data.startswith(b"BM"):
-        from app.services.analyzers.wave7_formats import analyze_bmphide_image
+        from app.services.analyzers import ctf_solvers_enabled
 
-        bh_meta = analyze_bmphide_image(data, filename)
-        if bh_meta:
-            metadata["bmphide_analysis"] = bh_meta
+        if ctf_solvers_enabled():
+            from app.services.analyzers.wave7_formats import analyze_bmphide_image
+
+            bh_meta = analyze_bmphide_image(data, filename)
+            if bh_meta:
+                metadata["bmphide_analysis"] = bh_meta
     elif data.startswith(b"NES\x1a"):
-        from app.services.analyzers.wave7_formats import analyze_ines_rom
+        from app.services.analyzers import ctf_solvers_enabled
 
-        nes_meta = analyze_ines_rom(data, filename)
-        if nes_meta:
-            metadata["ines_rom_analysis"] = nes_meta
+        if ctf_solvers_enabled():
+            from app.services.analyzers.wave7_formats import analyze_ines_rom
+
+            nes_meta = analyze_ines_rom(data, filename)
+            if nes_meta:
+                metadata["ines_rom_analysis"] = nes_meta
     elif data.startswith(b"vhdxfile"):
         from app.services.analyzers.vhdx_ads_ransomware import analyze_vhdx_ads_dropper
 
@@ -865,7 +1037,55 @@ def run_quickscan(
             metadata["regf_hive_analysis"] = reg_meta
             if reg_meta.get("c2_urls"):
                 extra_analyzer_iocs.append({"urls": reg_meta["c2_urls"], "domains": [], "ips": []})
-    elif filename.lower().endswith(".py"):
+    elif (len(data) >= 512 and data[-512:-508] == b"koly") or (filename.lower().endswith(".dmg") and b"koly" in data[-1024:]):
+        from app.services.analyzers.macos_dmg_macho import analyze_macos_dmg
+
+        dmg_meta, dmg_inds, dmg_iocs = analyze_macos_dmg(data, filename)
+        if dmg_meta:
+            metadata["macos_dmg"] = dmg_meta
+            indicators.extend(dmg_inds)
+            extra_analyzer_iocs.append(dmg_iocs)
+    elif data[:4] in (b"\xcf\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xce") or (
+        data[:4] == b"\xca\xfe\xba\xbe" and __import__("app.services.analyzers.macos_dmg_macho", fromlist=["is_macho_binary"]).is_macho_binary(data)
+    ):
+        from app.services.analyzers.go_macho_analyzer import analyze_go_macho
+        from app.services.analyzers.macos_dmg_macho import analyze_macos_macho_payload
+
+        macho_meta, macho_inds, macho_iocs = analyze_macos_macho_payload(data, filename)
+        if macho_meta:
+            metadata["macos_macho"] = macho_meta
+            indicators.extend(macho_inds)
+            extra_analyzer_iocs.append(macho_iocs)
+        if "go_macho" not in metadata:
+            go_macho_meta, go_macho_inds, go_macho_iocs = analyze_go_macho(data, filename)
+            if go_macho_meta:
+                metadata["go_macho"] = go_macho_meta
+                indicators.extend(go_macho_inds)
+                extra_analyzer_iocs.append(go_macho_iocs)
+    elif data.startswith(b"FasdUAS") or filename.lower().endswith(".scpt"):
+        from app.services.analyzers.macos_applescript import analyze_macos_applescript
+
+        scpt_meta, scpt_inds, scpt_iocs = analyze_macos_applescript(data, filename)
+        if scpt_meta:
+            metadata["macos_applescript"] = scpt_meta
+            indicators.extend(scpt_inds)
+            extra_analyzer_iocs.append(scpt_iocs)
+    elif filename.lower().endswith(".applescript") or (
+        __import__("app.services.analyzers.macos_applescript", fromlist=["is_plaintext_applescript_content"]).is_plaintext_applescript_content(data)
+    ):
+        from app.services.analyzers.macos_applescript import analyze_plaintext_applescript_stealer
+
+        as_meta, as_inds, as_iocs = analyze_plaintext_applescript_stealer(
+            data.decode("utf-8", errors="ignore"), filename
+        )
+        if as_meta:
+            metadata["macos_applescript_stealer"] = as_meta
+            indicators.extend(as_inds)
+            extra_analyzer_iocs.append(as_iocs)
+    elif filename.lower().endswith((".py", ".pth")) or (
+        __import__("app.services.analyzers.python_pth_backdoor", fromlist=["is_python_script_content"]).is_python_script_content(data)
+    ):
+        from app.services.analyzers.python_pth_backdoor import analyze_python_pth_backdoor
         from app.services.analyzers.wave8_formats import (
             analyze_python_script_static,
             analyze_python_stealer_static,
@@ -879,12 +1099,20 @@ def run_quickscan(
             metadata["python_stealer"] = stealer_meta
             indicators.extend(stealer_inds)
             extra_analyzer_iocs.append(stealer_iocs)
+        pth_meta, pth_inds, pth_iocs = analyze_python_pth_backdoor(data, filename)
+        if pth_meta:
+            metadata["python_pth_backdoor"] = pth_meta
+            indicators.extend(pth_inds)
+            extra_analyzer_iocs.append(pth_iocs)
     elif filename.lower().endswith(".mugatu") or (".gif." in filename.lower() and len(data) >= 1024 and len(data) % 8 == 0):
-        from app.services.analyzers.wave7_formats import analyze_mugatu_encrypted_gif
+        from app.services.analyzers import ctf_solvers_enabled
 
-        mug_meta = analyze_mugatu_encrypted_gif(data, filename)
-        if mug_meta:
-            metadata["mugatu_gif_analysis"] = mug_meta
+        if ctf_solvers_enabled():
+            from app.services.analyzers.wave7_formats import analyze_mugatu_encrypted_gif
+
+            mug_meta = analyze_mugatu_encrypted_gif(data, filename)
+            if mug_meta:
+                metadata["mugatu_gif_analysis"] = mug_meta
     elif filename.lower().endswith(".eml") or data[:200].startswith((b"Received:", b"Return-Path:", b"Delivered-To:")):
         from app.services.analyzers.eml_phishing import analyze_eml_phishing
 
@@ -895,15 +1123,53 @@ def run_quickscan(
             extra_analyzer_iocs.append(eml_iocs)
     elif filename.lower().endswith((".ps1", ".psm1")):
         from app.services.analyzers.ps_aes_dropper import analyze_ps_aes_dropper
+        from app.services.analyzers.ps_encoded_script import (
+            analyze_powershell_encoded_script,
+            analyze_powershell_implant,
+        )
 
         ps_meta, ps_inds, ps_iocs = analyze_ps_aes_dropper(data, filename)
         if ps_meta:
             metadata["ps_aes_dropper"] = ps_meta
             indicators.extend(ps_inds)
             extra_analyzer_iocs.append(ps_iocs)
+        ps_enc_meta, ps_enc_inds, ps_enc_iocs = analyze_powershell_encoded_script(data, filename)
+        if ps_enc_meta:
+            metadata["ps_encoded_script"] = ps_enc_meta
+            indicators.extend(ps_enc_inds)
+            extra_analyzer_iocs.append(ps_enc_iocs)
+        ps_imp_meta, ps_imp_inds, ps_imp_iocs = analyze_powershell_implant(data, filename)
+        if ps_imp_meta:
+            metadata["ps_implant"] = ps_imp_meta
+            indicators.extend(ps_imp_inds)
+            extra_analyzer_iocs.append(ps_imp_iocs)
         esoteric = analyze_esoteric_or_broken_file(data, filename)
         if esoteric:
             metadata["deobfuscation"] = esoteric
+    elif filename.lower().endswith((".bat", ".cmd")):
+        from app.services.analyzers.batch_script import analyze_batch_script
+
+        bat_meta, bat_inds, bat_iocs = analyze_batch_script(data, filename)
+        if bat_meta:
+            metadata["batch_script"] = bat_meta
+            indicators.extend(bat_inds)
+            extra_analyzer_iocs.append(bat_iocs)
+    elif filename.lower().endswith((".sh", ".bash")):
+        from app.services.analyzers.bash_script import analyze_bash_script
+
+        sh_meta, sh_inds, sh_iocs = analyze_bash_script(data, filename)
+        if sh_meta:
+            metadata["bash_script"] = sh_meta
+            indicators.extend(sh_inds)
+            extra_analyzer_iocs.append(sh_iocs)
+    elif filename.lower().endswith((".vb", ".vbs", ".vba", ".vbe")):
+        from app.services.analyzers.vba_script import analyze_vba_script
+
+        vba_meta, vba_inds, vba_iocs = analyze_vba_script(data, filename)
+        if vba_meta:
+            metadata["vba_script"] = vba_meta
+            indicators.extend(vba_inds)
+            extra_analyzer_iocs.append(vba_iocs)
     elif filename.lower().endswith((".js", ".jse")):
         js_src = data.decode("utf-8", errors="ignore")
         js_meta = analyze_javascript_source(js_src, filename=filename)
@@ -986,12 +1252,83 @@ def run_quickscan(
             or b"WScript." in data
             or (b"////////" in data and b"new Function" in data)
         ):
+            from app.services.analyzers.hta_deobfuscator import analyze_hta_script, is_hta_script_content
+
+            if filename.lower().endswith(".hta") or is_hta_script_content(data):
+                hta_meta, hta_inds, hta_iocs = analyze_hta_script(data, filename)
+                if hta_meta:
+                    metadata["hta_script"] = hta_meta
+                    indicators.extend(hta_inds)
+                    extra_analyzer_iocs.append(hta_iocs)
             js_src = data.decode("utf-8", errors="ignore")
             js_meta = analyze_javascript_source(js_src, filename=filename)
             metadata["javascript_analysis"] = js_meta
             js_inds, js_iocs = _build_js_indicators(js_meta)
             indicators.extend(js_inds)
             extra_analyzer_iocs.append(js_iocs)
+        else:
+            from app.services.analyzers.bash_script import analyze_bash_script, is_bash_script_content
+            from app.services.analyzers.batch_script import analyze_batch_script, is_batch_script_content
+            from app.services.analyzers.ps_encoded_script import (
+                analyze_powershell_encoded_script,
+                analyze_powershell_implant,
+                is_powershell_script_content,
+            )
+
+            if is_bash_script_content(data):
+                sh_meta, sh_inds, sh_iocs = analyze_bash_script(data, filename)
+                if sh_meta:
+                    metadata["bash_script"] = sh_meta
+                    indicators.extend(sh_inds)
+                    extra_analyzer_iocs.append(sh_iocs)
+            elif is_batch_script_content(data):
+                bat_meta, bat_inds, bat_iocs = analyze_batch_script(data, filename)
+                if bat_meta:
+                    metadata["batch_script"] = bat_meta
+                    indicators.extend(bat_inds)
+                    extra_analyzer_iocs.append(bat_iocs)
+            elif is_powershell_script_content(data):
+                ps_enc_meta, ps_enc_inds, ps_enc_iocs = analyze_powershell_encoded_script(data, filename)
+                if ps_enc_meta:
+                    metadata["ps_encoded_script"] = ps_enc_meta
+                    indicators.extend(ps_enc_inds)
+                    extra_analyzer_iocs.append(ps_enc_iocs)
+                ps_imp_meta, ps_imp_inds, ps_imp_iocs = analyze_powershell_implant(data, filename)
+                if ps_imp_meta:
+                    metadata["ps_implant"] = ps_imp_meta
+                    indicators.extend(ps_imp_inds)
+                    extra_analyzer_iocs.append(ps_imp_iocs)
+            from app.services.analyzers.ransom_note_and_forensics import (
+                analyze_outlook_ost_pst,
+                analyze_ransom_note_text,
+                analyze_volatility_triage_text,
+            )
+
+            if data.startswith(b"!BDN"):
+                ost_meta, ost_inds, ost_iocs = analyze_outlook_ost_pst(data, filename)
+                if ost_meta:
+                    metadata["outlook_ost_pst"] = ost_meta
+                    indicators.extend(ost_inds)
+                    extra_analyzer_iocs.append(ost_iocs)
+            else:
+                vt_meta, vt_inds, vt_iocs = analyze_volatility_triage_text(data, filename)
+                if vt_meta:
+                    metadata["volatility_triage"] = vt_meta
+                    indicators.extend(vt_inds)
+                    extra_analyzer_iocs.append(vt_iocs)
+                else:
+                    rn_meta, rn_inds, rn_iocs = analyze_ransom_note_text(data, filename)
+                    if rn_meta:
+                        metadata["ransom_note"] = rn_meta
+                        indicators.extend(rn_inds)
+                        extra_analyzer_iocs.append(rn_iocs)
+                from app.services.analyzers.browser_exploit_html import analyze_browser_exploit_html
+
+                be_meta, be_inds, be_iocs = analyze_browser_exploit_html(data, filename)
+                if be_meta:
+                    metadata["browser_exploit_html"] = be_meta
+                    indicators.extend(be_inds)
+                    extra_analyzer_iocs.append(be_iocs)
         esoteric = analyze_esoteric_or_broken_file(data, filename)
         if esoteric:
             metadata["deobfuscation"] = esoteric
