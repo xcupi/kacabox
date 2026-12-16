@@ -354,6 +354,243 @@ def analyze_python_script_static(data: bytes, filename: str = "") -> dict[str, A
     }
 
 
+def analyze_python_stealer_static(
+    data: bytes, filename: str = ""
+) -> tuple[dict[str, Any] | None, list[dict[str, Any]], dict[str, list[str]]]:
+    """Statically inspect Python source AST for credential/token stealers (DPAPI, AES-GCM, webhook resolvers)."""
+    empty_iocs: dict[str, list[str]] = {"urls": [], "domains": [], "ips": []}
+    try:
+        text = data.decode("utf-8", errors="ignore")
+    except Exception:
+        return None, [], empty_iocs
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return None, [], empty_iocs
+
+    dpapi_apis: set[str] = set()
+    aes_modes: set[str] = set()
+    token_regexes: list[str] = []
+    token_extraction_functions: list[str] = []
+    ip_lookup_functions: list[str] = []
+    ip_lookup_urls: list[str] = []
+    webhook_resolvers: list[dict[str, Any]] = []
+    user_agents: list[str] = []
+    avatar_urls: list[str] = []
+    targeted_apps: list[str] = []
+    discord_api_endpoints: set[str] = set()
+    system_recon_commands: list[str] = []
+    all_urls: set[str] = set()
+
+    url_re = re.compile(r"https?://[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]{4,256}")
+    domain_re = re.compile(r"https?://([A-Za-z0-9.-]+\.[A-Za-z]{2,24})")
+    ip_services = ("ipify.org", "ipinfo.io", "icanhazip.com", "checkip.amazonaws.com", "ifconfig.me")
+    known_targets = (
+        "Discord", "Discord Canary", "Discord PTB", "Lightcord", "Chrome", "Chrome SxS",
+        "Opera", "Opera GX", "Brave", "Microsoft Edge", "Vivaldi", "Yandex", "Firefox",
+    )
+
+    # Global AST checks (imports, DPAPI, AES modes, dict literals, URLs)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            for alias in node.names:
+                if alias.name == "CryptUnprotectData":
+                    dpapi_apis.add("CryptUnprotectData")
+        elif isinstance(node, ast.Name) and node.id == "CryptUnprotectData":
+            dpapi_apis.add("CryptUnprotectData")
+        elif isinstance(node, ast.Attribute):
+            if node.attr == "CryptUnprotectData":
+                dpapi_apis.add("CryptUnprotectData")
+            elif node.attr.startswith("MODE_") and isinstance(node.value, ast.Name) and node.value.id == "AES":
+                aes_modes.add(node.attr.removeprefix("MODE_"))
+        elif isinstance(node, ast.Dict):
+            for k_node, v_node in zip(node.keys, node.values):
+                if isinstance(k_node, ast.Constant) and isinstance(k_node.value, str):
+                    k_str = k_node.value
+                    if isinstance(v_node, ast.Constant) and isinstance(v_node.value, str):
+                        v_str = v_node.value
+                        if k_str.lower() == "user-agent" and v_str not in user_agents:
+                            user_agents.append(v_str)
+                        elif k_str == "avatar_url" and v_str not in avatar_urls:
+                            avatar_urls.append(v_str)
+                    if k_str in known_targets and k_str not in targeted_apps:
+                        targeted_apps.append(k_str)
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            s = node.value
+            for u in url_re.findall(s):
+                all_urls.add(u)
+                if "discord" in u.lower() and "/api/" in u.lower():
+                    discord_api_endpoints.add(u)
+            if "wmic " in s.lower() or "powershell" in s.lower():
+                if len(s) <= 200 and s not in system_recon_commands:
+                    system_recon_commands.append(s)
+
+    # Function-scoped behavioral extraction
+    for fn in (n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)):
+        fn_str_constants = [
+            n.value for n in ast.walk(fn) if isinstance(n, ast.Constant) and isinstance(n.value, str)
+        ]
+        fn_calls = [n for n in ast.walk(fn) if isinstance(n, ast.Call)]
+
+        # 1. Public IP lookup functions
+        for s in fn_str_constants:
+            if any(svc in s.lower() for svc in ip_services):
+                if fn.name not in ip_lookup_functions:
+                    ip_lookup_functions.append(fn.name)
+                for u in url_re.findall(s):
+                    if u not in ip_lookup_urls:
+                        ip_lookup_urls.append(u)
+
+        # 2. Token / credential extraction functions & regexes
+        has_leveldb = any("leveldb" in s.lower() or "local state" in s.lower() or "os_crypt" in s.lower() for s in fn_str_constants)
+        for call in fn_calls:
+            cname = ""
+            if isinstance(call.func, ast.Name):
+                cname = call.func.id
+            elif isinstance(call.func, ast.Attribute):
+                cname = call.func.attr
+            if cname in ("findall", "search", "match", "compile") and call.args:
+                arg0 = call.args[0]
+                if isinstance(arg0, ast.Constant) and isinstance(arg0.value, str):
+                    pat = arg0.value
+                    if "dQw4w9WgXcQ" in pat or has_leveldb or "token" in fn.name.lower():
+                        if pat not in token_regexes:
+                            token_regexes.append(pat)
+                        if fn.name not in token_extraction_functions:
+                            token_extraction_functions.append(fn.name)
+        if has_leveldb and fn.name not in token_extraction_functions:
+            token_extraction_functions.append(fn.name)
+
+        # 3. Remote webhook / C2 HTML scraping (BeautifulSoup)
+        uses_bs4 = any(
+            (isinstance(c.func, ast.Name) and c.func.id == "BeautifulSoup")
+            or (isinstance(c.func, ast.Attribute) and c.func.attr == "BeautifulSoup")
+            for c in fn_calls
+        )
+        if uses_bs4:
+            resolver_url = next((u for s in fn_str_constants for u in url_re.findall(s)), None)
+            html_tag = None
+            html_id = None
+            for call in fn_calls:
+                if isinstance(call.func, ast.Attribute) and call.func.attr in ("find", "find_all", "select_one"):
+                    if call.args and isinstance(call.args[0], ast.Constant) and isinstance(call.args[0].value, str):
+                        html_tag = call.args[0].value
+                    for kw in call.keywords:
+                        if kw.arg == "id" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
+                            html_id = kw.value.value
+            if resolver_url or html_id:
+                webhook_resolvers.append(
+                    {
+                        "function": fn.name,
+                        "url": resolver_url,
+                        "html_tag": html_tag,
+                        "html_element_id": html_id,
+                    }
+                )
+
+    # Author / attribution markers in embedded templates/strings
+    author_handle: str | None = None
+    author_name: str | None = None
+    m_auth = re.search(r"Made\s+by\s+([A-Za-z0-9_.-]+(?:#\d{3,5})?)", text, re.IGNORECASE)
+    if m_auth:
+        author_handle = m_auth.group(1)
+        author_name = author_handle.split("#", 1)[0]
+
+    # Gate: require strong stealer evidence so benign Python scripts are not flagged
+    stealer_signals = (
+        bool(dpapi_apis and aes_modes)
+        or bool(token_regexes)
+        or bool(webhook_resolvers and (dpapi_apis or targeted_apps))
+        or (len(targeted_apps) >= 3 and bool(discord_api_endpoints or dpapi_apis))
+    )
+    if not stealer_signals:
+        return None, [], empty_iocs
+
+    indicators: list[dict[str, Any]] = []
+    if dpapi_apis or token_regexes or targeted_apps:
+        indicators.append(
+            {
+                "severity": "malicious",
+                "category": "Credential Access",
+                "title": "Python Browser / Discord Token Stealer (DPAPI + AES Decryption)",
+                "description": (
+                    f"Decrypts browser/Discord tokens using {sorted(dpapi_apis)} / AES-{sorted(aes_modes)} "
+                    f"in function(s) {token_extraction_functions} targeting {len(targeted_apps)} app(s)."
+                ),
+                "mitre_tactic": "Credential Access",
+                "mitre_technique": "T1555.003",
+                "score_weight": 60,
+                "source": "static",
+                "evidence": {
+                    "dpapi_apis": sorted(dpapi_apis),
+                    "aes_modes": sorted(aes_modes),
+                    "token_extraction_functions": token_extraction_functions,
+                    "token_regexes": token_regexes[:10],
+                    "targeted_apps": targeted_apps[:25],
+                },
+            }
+        )
+
+    if webhook_resolvers:
+        indicators.append(
+            {
+                "severity": "malicious",
+                "category": "Command and Control",
+                "title": "Dynamic Webhook / C2 Endpoint Resolution via HTML Scraping",
+                "description": f"Scrapes C2 webhook from external webpage: {webhook_resolvers}",
+                "mitre_tactic": "Command and Control",
+                "mitre_technique": "T1102.001",
+                "score_weight": 45,
+                "source": "static",
+                "evidence": {"webhook_resolvers": webhook_resolvers},
+            }
+        )
+
+    if ip_lookup_functions or system_recon_commands:
+        indicators.append(
+            {
+                "severity": "suspicious",
+                "category": "Discovery",
+                "title": "External IP Discovery & Host Profiling",
+                "description": f"Queries public IP via {ip_lookup_functions} ({ip_lookup_urls}) / recon {system_recon_commands}",
+                "mitre_tactic": "Discovery",
+                "mitre_technique": "T1016.001",
+                "score_weight": 20,
+                "source": "static",
+                "evidence": {
+                    "ip_lookup_functions": ip_lookup_functions,
+                    "ip_lookup_urls": ip_lookup_urls,
+                    "system_recon_commands": system_recon_commands,
+                },
+            }
+        )
+
+    iocs = {
+        "urls": sorted(all_urls)[:50],
+        "domains": sorted({m.group(1).lower() for u in all_urls if (m := domain_re.match(u))})[:50],
+        "ips": [],
+    }
+
+    meta = {
+        "technique": "python_stealer_ast_analysis",
+        "dpapi_apis": sorted(dpapi_apis),
+        "aes_modes": sorted(aes_modes),
+        "author_name": author_name,
+        "author_handle": author_handle,
+        "user_agents": user_agents,
+        "avatar_urls": avatar_urls,
+        "webhook_resolvers": webhook_resolvers,
+        "token_extraction_functions": token_extraction_functions,
+        "token_regexes": token_regexes,
+        "ip_lookup_functions": ip_lookup_functions,
+        "ip_lookup_urls": ip_lookup_urls,
+        "discord_api_endpoints": sorted(discord_api_endpoints),
+        "targeted_apps": targeted_apps,
+        "system_recon_commands": system_recon_commands,
+    }
+    return meta, indicators, iocs
+
+
 # ---------------------------------------------------------------------------
 # 2. OLE2 VBA UserForm Odd-Byte XOR Extractor (report.xls)
 # ---------------------------------------------------------------------------

@@ -10,7 +10,11 @@ from typing import Any
 
 from app.core.config import get_settings
 from app.services.analyzers.android_apk import analyze_android_apk, is_android_apk
-from app.services.analyzers.browser_ext import analyze_browser_extension, analyze_javascript_source
+from app.services.analyzers.browser_ext import (
+    analyze_browser_extension,
+    analyze_javascript_source,
+    extract_crx_files,
+)
 from app.services.analyzers.ctf_deobfuscator import analyze_esoteric_or_broken_file
 from app.services.analyzers.disk_triage import analyze_disk_triage_zip, is_disk_triage_zip
 from app.services.analyzers.dotnet_pe import analyze_dotnet_pe
@@ -117,6 +121,8 @@ def detect_file_type(data: bytes, filename: str) -> tuple[str, str]:
         return "Windows Shortcut (LNK)", "application/x-ms-shortcut"
     if data.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
         return "OLE2 Compound Document (Office)", "application/x-ole-storage"
+    if data.startswith(b"Cr24"):
+        return "Chrome Extension Package (CRX)", "application/x-chrome-extension"
     if data.startswith(b"PK\x03\x04"):
         if ext in {".docx", ".xlsx", ".pptx", ".xlsm", ".docm"}:
             return f"Office OpenXML ({ext.lstrip('.').upper()})", "application/vnd.openxmlformats-officedocument"
@@ -567,6 +573,64 @@ def extract_strings_and_iocs(data: bytes) -> dict[str, Any]:
     }
 
 
+def _build_js_indicators(js_meta: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
+    """Derive static behavioral indicators and IOCs from standalone JavaScript / WSH JScript analysis."""
+    inds: list[dict[str, Any]] = []
+    iocs: dict[str, list[str]] = {
+        "urls": list(js_meta.get("urls", [])),
+        "domains": list(js_meta.get("domains", [])),
+        "ips": [],
+    }
+    wsh = js_meta.get("wsh_jscript_analysis")
+    if isinstance(wsh, dict):
+        if wsh.get("comment_stego_detected"):
+            inds.append(
+                {
+                    "severity": "malicious",
+                    "category": "Defense Evasion",
+                    "title": "Obfuscated WSH/JScript Comment-Steganography Loader",
+                    "description": (
+                        f"Self-reading JScript extracts {wsh.get('stego_line_count', 0)} hidden payload line(s) "
+                        f"marked with '{wsh.get('comment_stego_prefix')}' and invokes dynamic execution."
+                    ),
+                    "mitre_tactic": "Defense Evasion",
+                    "mitre_technique": "T1027",
+                    "score_weight": 55,
+                    "source": "static",
+                    "evidence": {
+                        "prefix": wsh.get("comment_stego_prefix"),
+                        "stego_line_count": wsh.get("stego_line_count"),
+                        "activex_objects": wsh.get("activex_objects", []),
+                        "authenticode_sig_block": wsh.get("authenticode_sig_block", False),
+                    },
+                }
+            )
+        if wsh.get("unc_shares") or wsh.get("msi_packages") or wsh.get("wmi_classes"):
+            inds.append(
+                {
+                    "severity": "malicious",
+                    "category": "Execution",
+                    "title": "WSH/JScript Remote WebDAV/SMB Share Mounting & Payload Execution",
+                    "description": (
+                        f"Mounts remote share(s) {wsh.get('unc_shares', [])}, WMI {wsh.get('wmi_namespaces', [])} / "
+                        f"{wsh.get('wmi_classes', [])}, MSI package(s) {wsh.get('msi_packages', [])}."
+                    ),
+                    "mitre_tactic": "Execution",
+                    "mitre_technique": "T1218.007",
+                    "score_weight": 55,
+                    "source": "static",
+                    "evidence": {
+                        "unc_shares": wsh.get("unc_shares", []),
+                        "wmi_namespaces": wsh.get("wmi_namespaces", []),
+                        "wmi_classes": wsh.get("wmi_classes", []),
+                        "msi_packages": wsh.get("msi_packages", []),
+                        "drive_enum_calls": wsh.get("drive_enum_calls", []),
+                    },
+                }
+            )
+    return inds, iocs
+
+
 def run_quickscan(
     data: bytes,
     filename: str,
@@ -699,6 +763,13 @@ def run_quickscan(
                 metadata["xlm_macro_deep"] = xlm_meta
                 indicators.extend(xlm_inds)
                 extra_analyzer_iocs.append(xlm_iocs)
+    elif data.startswith(b"Cr24"):
+        crx_res = extract_crx_files(data)
+        if crx_res:
+            crx_meta, crx_files = crx_res
+            ext_meta, ext_inds = analyze_browser_extension(crx_files, crx_meta=crx_meta)
+            metadata["browser_extension"] = ext_meta
+            indicators.extend(ext_inds)
     elif data.startswith(b"PK\x03\x04"):
         if "Office OpenXML" in file_type:
             off_meta, off_inds = _parse_office_macros(data, filename)
@@ -795,11 +866,19 @@ def run_quickscan(
             if reg_meta.get("c2_urls"):
                 extra_analyzer_iocs.append({"urls": reg_meta["c2_urls"], "domains": [], "ips": []})
     elif filename.lower().endswith(".py"):
-        from app.services.analyzers.wave8_formats import analyze_python_script_static
+        from app.services.analyzers.wave8_formats import (
+            analyze_python_script_static,
+            analyze_python_stealer_static,
+        )
 
         py_meta = analyze_python_script_static(data, filename)
         if py_meta:
             metadata["python_script_analysis"] = py_meta
+        stealer_meta, stealer_inds, stealer_iocs = analyze_python_stealer_static(data, filename)
+        if stealer_meta:
+            metadata["python_stealer"] = stealer_meta
+            indicators.extend(stealer_inds)
+            extra_analyzer_iocs.append(stealer_iocs)
     elif filename.lower().endswith(".mugatu") or (".gif." in filename.lower() and len(data) >= 1024 and len(data) % 8 == 0):
         from app.services.analyzers.wave7_formats import analyze_mugatu_encrypted_gif
 
@@ -825,9 +904,13 @@ def run_quickscan(
         esoteric = analyze_esoteric_or_broken_file(data, filename)
         if esoteric:
             metadata["deobfuscation"] = esoteric
-    elif filename.lower().endswith(".js"):
+    elif filename.lower().endswith((".js", ".jse")):
         js_src = data.decode("utf-8", errors="ignore")
-        metadata["javascript_analysis"] = analyze_javascript_source(js_src, filename=filename)
+        js_meta = analyze_javascript_source(js_src, filename=filename)
+        metadata["javascript_analysis"] = js_meta
+        js_inds, js_iocs = _build_js_indicators(js_meta)
+        indicators.extend(js_inds)
+        extra_analyzer_iocs.append(js_iocs)
         esoteric = analyze_esoteric_or_broken_file(data, filename)
         if esoteric:
             metadata["deobfuscation"] = esoteric
@@ -898,6 +981,17 @@ def run_quickscan(
                 "reconstructed_text": reconstructed[:2000],
                 "lines": [ln.strip() for ln in reconstructed.splitlines() if ln.strip()][:20],
             }
+        elif (
+            b"ActiveXObject" in data
+            or b"WScript." in data
+            or (b"////////" in data and b"new Function" in data)
+        ):
+            js_src = data.decode("utf-8", errors="ignore")
+            js_meta = analyze_javascript_source(js_src, filename=filename)
+            metadata["javascript_analysis"] = js_meta
+            js_inds, js_iocs = _build_js_indicators(js_meta)
+            indicators.extend(js_inds)
+            extra_analyzer_iocs.append(js_iocs)
         esoteric = analyze_esoteric_or_broken_file(data, filename)
         if esoteric:
             metadata["deobfuscation"] = esoteric
@@ -993,6 +1087,9 @@ def run_quickscan(
         tags.add("lnk")
     elif "Office" in file_type or "OLE2" in file_type:
         tags.add("office")
+    elif "CRX" in file_type:
+        tags.add("crx")
+        tags.add("browser-extension")
     elif "Archive" in file_type:
         tags.add("archive")
     elif "Script" in file_type:
