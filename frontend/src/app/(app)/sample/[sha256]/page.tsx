@@ -4,6 +4,9 @@ import { FormEvent, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { API_BASE, apiFetch, getStoredToken, SampleOverview, verdictBadgeClass } from "@/lib/api";
+import { recordRecentSample } from "@/lib/recent";
+import { useSession } from "@/lib/session";
+import { strings } from "@/content/strings";
 import IntelGraphView from "@/components/IntelGraphView";
 import DeepAnalyzerPanels from "@/components/DeepAnalyzerPanels";
 
@@ -21,6 +24,7 @@ export default function SampleOverviewPage() {
 
   // Detonation modal state (Hybrid Dual-Mode: Interactive Cockpit OR Batch CAPEv2)
   const [showDetonate, setShowDetonate] = useState(false);
+  const { canAnalyze } = useSession();
   const [executionMode, setExecutionMode] = useState<"interactive" | "batch">("interactive");
   const [osProfile, setOsProfile] = useState("win10_x64");
   const [networkMode, setNetworkMode] = useState("inetsim");
@@ -45,6 +49,7 @@ export default function SampleOverviewPage() {
       const ov = await apiFetch<SampleOverview>(`/api/v1/samples/${sha256}/overview`);
       setData(ov);
       setError(null);
+      recordRecentSample({ sha256: ov.sha256, filename: ov.filename, verdict: ov.verdict, score: ov.threat_score });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal memuat laporan sampel");
     }
@@ -224,30 +229,34 @@ export default function SampleOverviewPage() {
         </div>
 
         <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-800/80">
-            <button
-              onClick={() => setShowDetonate(true)}
-              className="rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold px-3.5 py-2 text-xs transition"
-            >
-              Submit to Sandbox (Stage 2)
-            </button>
-            <button
-              onClick={() => pushIntegration("opencti")}
-              className="rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs text-slate-200"
-            >
-              Push OpenCTI
-            </button>
-            <button
-              onClick={() => pushIntegration("misp")}
-              className="rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs text-slate-200"
-            >
-              Push MISP
-            </button>
-            <button
-              onClick={() => pushIntegration("elk")}
-              className="rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs text-slate-200"
-            >
-              Push ELK
-            </button>
+            {canAnalyze && (
+              <>
+                <button
+                  onClick={() => setShowDetonate(true)}
+                  className="rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold px-3.5 py-2 text-xs transition"
+                >
+                  Submit to Sandbox (Stage 2)
+                </button>
+                <button
+                  onClick={() => pushIntegration("opencti")}
+                  className="rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs text-slate-200"
+                >
+                  Push OpenCTI
+                </button>
+                <button
+                  onClick={() => pushIntegration("misp")}
+                  className="rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs text-slate-200"
+                >
+                  Push MISP
+                </button>
+                <button
+                  onClick={() => pushIntegration("elk")}
+                  className="rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs text-slate-200"
+                >
+                  Push ELK
+                </button>
+              </>
+            )}
             <button
               onClick={() => {
                 const md = [
@@ -276,13 +285,15 @@ export default function SampleOverviewPage() {
             >
               Export STIX 2.1
             </button>
-            <button
-              type="button"
-              onClick={downloadQuarantineZip}
-              className="rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3 py-2 text-xs text-amber-300"
-            >
-              Quarantine ZIP
-            </button>
+            {canAnalyze && (
+              <button
+                type="button"
+                onClick={downloadQuarantineZip}
+                className="rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3 py-2 text-xs text-amber-300"
+              >
+                Quarantine ZIP
+              </button>
+            )}
           </div>
       </div>
 
@@ -467,51 +478,57 @@ export default function SampleOverviewPage() {
       {/* TAB 4: SOC NOTES */}
       {activeTab === "notes" && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          <form onSubmit={submitNote} className="rounded-xl border border-slate-800 bg-[#11192e] p-5 space-y-3">
-            <h2 className="text-sm font-semibold text-white">Tambah Catatan Analis SOC</h2>
-            <div className="grid grid-cols-2 gap-3">
-              <select
-                id="note-tlp"
-                name="note_tlp"
-                aria-label="TLP classification"
-                value={noteTlp}
-                onChange={(e) => setNoteTlp(e.target.value)}
-                className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
-              >
-                <option value="TLP:CLEAR">TLP:CLEAR</option>
-                <option value="TLP:GREEN">TLP:GREEN</option>
-                <option value="TLP:AMBER">TLP:AMBER</option>
-                <option value="TLP:RED">TLP:RED</option>
-              </select>
-              <input
-                id="note-ticket"
-                name="note_ticket"
-                aria-label="Incident ticket reference"
-                type="text"
-                value={noteTicket}
-                onChange={(e) => setNoteTicket(e.target.value)}
-                placeholder="Ticket Ref (misal INC-2026-001)"
-                className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+          {canAnalyze ? (
+            <form onSubmit={submitNote} className="rounded-xl border border-slate-800 bg-[#11192e] p-5 space-y-3">
+              <h2 className="text-sm font-semibold text-white">Tambah Catatan Analis SOC</h2>
+              <div className="grid grid-cols-2 gap-3">
+                <select
+                  id="note-tlp"
+                  name="note_tlp"
+                  aria-label="TLP classification"
+                  value={noteTlp}
+                  onChange={(e) => setNoteTlp(e.target.value)}
+                  className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+                >
+                  <option value="TLP:CLEAR">TLP:CLEAR</option>
+                  <option value="TLP:GREEN">TLP:GREEN</option>
+                  <option value="TLP:AMBER">TLP:AMBER</option>
+                  <option value="TLP:RED">TLP:RED</option>
+                </select>
+                <input
+                  id="note-ticket"
+                  name="note_ticket"
+                  aria-label="Incident ticket reference"
+                  type="text"
+                  value={noteTicket}
+                  onChange={(e) => setNoteTicket(e.target.value)}
+                  placeholder="Ticket Ref (misal INC-2026-001)"
+                  className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+                />
+              </div>
+              <textarea
+                id="note-content"
+                name="note_content"
+                aria-label="SOC analyst note content"
+                required
+                rows={4}
+                value={noteContent}
+                onChange={(e) => setNoteContent(e.target.value)}
+                placeholder="Catatan investigasi, hasil korelasi ELK/EDR, atau rekomendasi containment..."
+                className="w-full rounded-lg border border-slate-700 bg-slate-900 p-3 text-xs text-white"
               />
+              <button
+                type="submit"
+                className="rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold px-4 py-2 text-xs"
+              >
+                Simpan Note
+              </button>
+            </form>
+          ) : (
+            <div className="rounded-xl border border-slate-800 bg-[#11192e] p-5 text-xs text-slate-400">
+              {strings.session.readOnlyNotice}
             </div>
-            <textarea
-              id="note-content"
-              name="note_content"
-              aria-label="SOC analyst note content"
-              required
-              rows={4}
-              value={noteContent}
-              onChange={(e) => setNoteContent(e.target.value)}
-              placeholder="Catatan investigasi, hasil korelasi ELK/EDR, atau rekomendasi containment..."
-              className="w-full rounded-lg border border-slate-700 bg-slate-900 p-3 text-xs text-white"
-            />
-            <button
-              type="submit"
-              className="rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold px-4 py-2 text-xs"
-            >
-              Simpan Note
-            </button>
-          </form>
+          )}
 
           <div className="rounded-xl border border-slate-800 bg-[#11192e] p-5 space-y-3">
             <h2 className="text-sm font-semibold text-white">Timeline Catatan SOC</h2>

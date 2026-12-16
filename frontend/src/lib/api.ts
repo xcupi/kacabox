@@ -110,6 +110,41 @@ export function clearStoredToken(): void {
   }
 }
 
+/** Error thrown by {@link apiFetch}. `status` is the HTTP status, or 0 when the API was unreachable. */
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+const LOGIN_PATH = "/api/v1/auth/login";
+
+/**
+ * Called when an authenticated request comes back 401 (expired or revoked token).
+ * Clears the stored token and sends the user to the sign-in page, remembering
+ * where they were. The sign-in request itself is excluded: a 401 there just
+ * means wrong credentials.
+ */
+function handleUnauthorized(path: string): void {
+  if (typeof window === "undefined" || path === LOGIN_PATH) return;
+  clearStoredToken();
+  if (window.location.pathname.startsWith("/login")) return;
+  const next = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  window.location.assign(`/login?reason=expired&next=${encodeURIComponent(next)}`);
+}
+
+function describeValidationError(detail: unknown): string | null {
+  if (!Array.isArray(detail)) return null;
+  const first = detail[0] as { loc?: unknown[]; msg?: string } | undefined;
+  if (!first?.msg) return null;
+  const field = Array.isArray(first.loc) ? first.loc[first.loc.length - 1] : undefined;
+  return field ? `${String(field)}: ${first.msg}` : first.msg;
+}
+
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = getStoredToken();
   const headers = new Headers(init.headers);
@@ -119,21 +154,60 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   if (!(init.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
-  const resp = await fetch(`${API_BASE}${path}`, { ...init, headers });
+
+  let resp: Response;
+  try {
+    resp = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") throw err;
+    throw new ApiError("Cannot reach the KacaBox API. Check that the backend is running.", 0);
+  }
+
   if (!resp.ok) {
+    if (resp.status === 401) handleUnauthorized(path);
     const errText = await resp.text();
     let message = errText || resp.statusText;
     try {
-      const parsed = JSON.parse(errText) as { detail?: string };
+      const parsed = JSON.parse(errText) as { detail?: unknown };
       if (typeof parsed.detail === "string" && parsed.detail.trim()) {
         message = parsed.detail;
+      } else {
+        message = describeValidationError(parsed.detail) ?? message;
       }
     } catch {
       // keep raw text fallback
     }
-    throw new Error(message);
+    throw new ApiError(message, resp.status);
   }
   return resp.json() as Promise<T>;
+}
+
+/** Response of GET /api/v1/auth/me */
+export interface CurrentUser {
+  id: string;
+  email: string;
+  full_name: string;
+  role: "admin" | "analyst" | "readonly" | string;
+  is_active: boolean;
+  created_at: string;
+}
+
+/** Response of POST /api/v1/auth/login */
+export interface LoginResponse {
+  access_token: string;
+  token_type: string;
+  role: string;
+  email: string;
+}
+
+/** Response of the public GET /health endpoint. */
+export interface PublicHealth {
+  status: string;
+  app: string;
+  network_mode: string;
+  cape_enabled: boolean;
+  integrations: { opencti: boolean; misp: boolean; elk: boolean };
+  stats: { total_samples: number; malicious_samples: number; queued_detonations: number };
 }
 
 export function verdictBadgeClass(verdict: string): string {

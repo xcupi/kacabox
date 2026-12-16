@@ -7,10 +7,12 @@ const CYAN = "oklch(0.8 0.125 208)";
  * hidden ones dimmed — with a specimen at its core. "Kaca" (glass) + "box":
  * analysts see straight into what a sample does.
  */
-export function BrandMark({ className }: { className?: string }) {
+export function BrandMark({ className, framed = true }: { className?: string; framed?: boolean }) {
   return (
     <svg viewBox="0 0 32 32" fill="none" aria-hidden className={cn("size-8 shrink-0", className)}>
-      <rect x="0.5" y="0.5" width="31" height="31" rx="8" fill="oklch(0.8 0.125 208 / 0.07)" stroke="oklch(0.8 0.125 208 / 0.3)" />
+      {framed && (
+        <rect x="0.5" y="0.5" width="31" height="31" rx="8" fill="oklch(0.8 0.125 208 / 0.07)" stroke="oklch(0.8 0.125 208 / 0.3)" />
+      )}
       {/* faces */}
       <path d="M16 6.5 25 11.25 16 16 7 11.25Z" fill="oklch(0.8 0.125 208 / 0.22)" />
       <path d="M7 11.25 16 16v9.5l-9-4.75Z" fill="oklch(0.8 0.125 208 / 0.12)" />

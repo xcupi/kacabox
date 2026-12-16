@@ -7,4 +7,4 @@ export { ScoreRing } from "./score-ring";
 export { StatCard } from "./stat-card";
 export { StatusDot, type StatusKind } from "./status-dot";
 export { normalizeTlp, TLP_LEVELS, TlpBadge, type TlpLevel } from "./tlp-badge";
-export { SeverityBadge, SeverityDot, VerdictBadge } from "./verdict-badge";
+export { SeverityBadge, SeverityDot, VerdictBadge, VerdictDot } from "./verdict-badge";

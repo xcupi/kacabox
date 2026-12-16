@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { API_BASE, apiFetch, getStoredToken, verdictBadgeClass } from "@/lib/api";
+import { recordRecentRun } from "@/lib/recent";
+import { useSession } from "@/lib/session";
 import VncViewer from "@/components/VncViewer";
 
 interface LiveEvent {
@@ -82,6 +84,7 @@ export default function LiveCockpitPage() {
   const [filterBySelectedPid, setFilterBySelectedPid] = useState(false);
   const [wsConnected, setWsConnected] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const { canAnalyze } = useSession();
 
   async function loadSnapshot(filterImportant = onlyImportant) {
     try {
@@ -89,6 +92,7 @@ export default function LiveCockpitPage() {
         `/api/v1/runs/${runId}/cockpit?only_important=${filterImportant ? "true" : "false"}`
       );
       setSnap(res);
+      recordRecentRun({ runId: String(runId), sha256: res.sample_sha256, filename: res.sample_filename, status: res.run.status });
     } catch (err) {
       setToast(err instanceof Error ? err.message : "Gagal memuat cockpit");
     }
@@ -273,30 +277,36 @@ export default function LiveCockpitPage() {
           <span className="font-mono text-slate-300 bg-slate-900 border border-slate-700 px-2.5 py-1 rounded-sm">
             Duration: {snap.run.duration_sec}s · Status: {snap.run.status.toUpperCase()}
           </span>
-          <button
-            onClick={() => sessionAction("extend")}
-            className="rounded-sm bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1 text-cyan-300"
-          >
-            +60s Extend
-          </button>
-          <button
-            onClick={() => sessionAction("reboot")}
-            className="rounded-sm bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1 text-amber-300"
-          >
-            Reboot VM
-          </button>
+          {canAnalyze && (
+            <>
+              <button
+                onClick={() => sessionAction("extend")}
+                className="rounded-sm bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1 text-cyan-300"
+              >
+                +60s Extend
+              </button>
+              <button
+                onClick={() => sessionAction("reboot")}
+                className="rounded-sm bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1 text-amber-300"
+              >
+                Reboot VM
+              </button>
+            </>
+          )}
           <button
             onClick={downloadBundleZip}
             className="rounded-sm bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1 text-emerald-300"
           >
             Export Bundle ZIP
           </button>
-          <button
-            onClick={() => sessionAction("stop")}
-            className="rounded-sm bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 px-2.5 py-1 text-rose-300 font-semibold"
-          >
-            Stop &amp; Finalize
-          </button>
+          {canAnalyze && (
+            <button
+              onClick={() => sessionAction("stop")}
+              className="rounded-sm bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 px-2.5 py-1 text-rose-300 font-semibold"
+            >
+              Stop &amp; Finalize
+            </button>
+          )}
         </div>
       </div>
 
@@ -317,7 +327,7 @@ export default function LiveCockpitPage() {
             vncPort={snap.run.vnc_port}
             executionMode={snap.run.execution_mode}
             videoUrl={snap.run.video_uri ? `${API_BASE}/api/v1/runs/${runId}/artifacts/video` : null}
-            onCaptureScreenshot={async () => {
+            onCaptureScreenshot={!canAnalyze ? undefined : async () => {
               try {
                 await apiFetch(`/api/v1/runs/${runId}/screenshot`, { method: "POST" });
                 setToast("Screenshot berhasil diambil.");

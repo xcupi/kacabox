@@ -1,0 +1,274 @@
+"use client";
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import {
+  ActivityIcon,
+  CornerDownLeftIcon,
+  FileSearchIcon,
+  LayoutDashboardIcon,
+  LogOutIcon,
+  UploadCloudIcon,
+} from "lucide-react";
+
+import { VerdictDot } from "@/components/kb";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandSeparator,
+} from "@/components/ui/command";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Kbd } from "@/components/ui/kbd";
+import { Spinner } from "@/components/ui/spinner";
+import { strings } from "@/content/strings";
+import { apiFetch, type SampleSummary } from "@/lib/api";
+import { truncateMiddle } from "@/lib/format";
+import { useRecent } from "@/lib/recent";
+import { useSession } from "@/lib/session";
+
+interface PaletteContextValue {
+  open: boolean;
+  setOpen: (open: boolean) => void;
+}
+
+const PaletteContext = React.createContext<PaletteContextValue | null>(null);
+
+export function useCommandPalette(): PaletteContextValue {
+  const ctx = React.useContext(PaletteContext);
+  if (!ctx) throw new Error("useCommandPalette must be used inside <CommandPaletteProvider>");
+  return ctx;
+}
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
+}
+
+/** Holds the palette's open state and the global shortcuts: ⌘K / Ctrl+K anywhere, "/" outside text fields. */
+export function CommandPaletteProvider({ children }: { children: React.ReactNode }) {
+  const [open, setOpen] = React.useState(false);
+
+  React.useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setOpen((o) => !o);
+      } else if (e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey && !isTypingTarget(e.target)) {
+        e.preventDefault();
+        setOpen(true);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const value = React.useMemo(() => ({ open, setOpen }), [open]);
+  return (
+    <PaletteContext.Provider value={value}>
+      {children}
+      <CommandPalette />
+    </PaletteContext.Provider>
+  );
+}
+
+const SHA256 = /^[a-f0-9]{64}$/i;
+
+function useSampleSearch(query: string, enabled: boolean) {
+  const [results, setResults] = React.useState<SampleSummary[]>([]);
+  const [loading, setLoading] = React.useState(false);
+
+  React.useEffect(() => {
+    const q = query.trim();
+    if (!enabled || q.length < 2) {
+      setResults([]);
+      setLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    setLoading(true);
+    const timer = setTimeout(() => {
+      const params = new URLSearchParams({ q, limit: "8" });
+      apiFetch<SampleSummary[]>(`/api/v1/search?${params.toString()}`, { signal: controller.signal })
+        .then((rows) => setResults(rows))
+        .catch(() => setResults([]))
+        .finally(() => {
+          if (!controller.signal.aborted) setLoading(false);
+        });
+    }, 200);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query, enabled]);
+
+  return { results, loading };
+}
+
+function matches(label: string, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  return !q || label.toLowerCase().includes(q);
+}
+
+function CommandPalette() {
+  const { open, setOpen } = useCommandPalette();
+  const router = useRouter();
+  const { canAnalyze, signOut } = useSession();
+  const recent = useRecent();
+  const [query, setQuery] = React.useState("");
+  const { results, loading } = useSampleSearch(query, open);
+
+  React.useEffect(() => {
+    if (!open) setQuery("");
+  }, [open]);
+
+  function run(action: () => void) {
+    setOpen(false);
+    action();
+  }
+
+  const q = query.trim();
+  const hashJump = SHA256.test(q) && !results.some((r) => r.sha256.toLowerCase() === q.toLowerCase());
+
+  const navItems = [
+    { id: "overview", label: strings.nav.overview, icon: LayoutDashboardIcon, href: "/", show: true },
+    { id: "submit", label: strings.nav.submitSample, icon: UploadCloudIcon, href: "/#submit", show: canAnalyze },
+  ].filter((item) => item.show && matches(item.label, q));
+
+  const recentSamples = q ? [] : recent.samples.slice(0, 5);
+  const recentRuns = q ? [] : recent.runs.slice(0, 3);
+  const showSignOut = matches(strings.nav.signOut, q);
+  const nothing =
+    !loading && results.length === 0 && !hashJump && navItems.length === 0 && recentSamples.length === 0 &&
+    recentRuns.length === 0 && !showSignOut;
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogContent className="top-[18%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl" showCloseButton={false}>
+        <DialogHeader className="sr-only">
+          <DialogTitle>{strings.palette.title}</DialogTitle>
+          <DialogDescription>{strings.palette.description}</DialogDescription>
+        </DialogHeader>
+        <Command
+          shouldFilter={false}
+          loop
+          className="bg-transparent [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:tracking-wide [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group]]:px-2 [&_[cmdk-input-wrapper]_svg]:size-5 [&_[cmdk-input]]:h-12 [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-2.5"
+        >
+          <CommandInput value={query} onValueChange={setQuery} placeholder={strings.palette.placeholder} />
+          <CommandList className="max-h-[min(60vh,420px)]">
+            {nothing && <CommandEmpty>{q.length < 2 ? strings.palette.searchHint : strings.palette.noResults}</CommandEmpty>}
+
+            {hashJump && (
+              <CommandGroup heading={strings.palette.samples}>
+                <CommandItem value={`hash-${q}`} onSelect={() => run(() => router.push(`/sample/${q.toLowerCase()}`))}>
+                  <FileSearchIcon />
+                  <span className="truncate">
+                    {strings.palette.openByHash}{" "}
+                    <span className="font-mono text-muted-foreground">{truncateMiddle(q, 10, 10)}</span>
+                  </span>
+                </CommandItem>
+              </CommandGroup>
+            )}
+
+            {q.length >= 2 && (loading || results.length > 0) && (
+              <CommandGroup heading={strings.palette.samples}>
+                {loading && results.length === 0 && (
+                  <div className="flex items-center gap-2 px-2 py-3 text-sm text-muted-foreground">
+                    <Spinner /> {strings.palette.searching}
+                  </div>
+                )}
+                {results.map((s) => (
+                  <CommandItem
+                    key={s.sha256}
+                    value={`sample-${s.sha256}`}
+                    onSelect={() => run(() => router.push(`/sample/${s.sha256}`))}
+                  >
+                    <VerdictDot verdict={s.verdict} />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-medium">{s.filename}</div>
+                      <div className="truncate font-mono text-xs text-muted-foreground">
+                        {truncateMiddle(s.sha256, 12, 12)}
+                      </div>
+                    </div>
+                    <span className="font-mono text-xs text-muted-foreground tabular-nums">{s.threat_score}</span>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            )}
+
+            {(recentSamples.length > 0 || recentRuns.length > 0) && (
+              <CommandGroup heading={strings.palette.recent}>
+                {recentSamples.map((s) => (
+                  <CommandItem key={s.sha256} value={`recent-${s.sha256}`} onSelect={() => run(() => router.push(`/sample/${s.sha256}`))}>
+                    <VerdictDot verdict={s.verdict} />
+                    <span className="truncate">{s.filename}</span>
+                    <span className="ml-auto font-mono text-xs text-muted-foreground">{truncateMiddle(s.sha256, 6, 6)}</span>
+                  </CommandItem>
+                ))}
+                {recentRuns.map((r) => (
+                  <CommandItem key={r.runId} value={`run-${r.runId}`} onSelect={() => run(() => router.push(`/run/${r.runId}/cockpit`))}>
+                    <ActivityIcon className="text-primary" />
+                    <span className="truncate">{r.filename}</span>
+                    <span className="ml-auto text-xs text-muted-foreground">{strings.nav.liveCockpit}</span>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            )}
+
+            {navItems.length > 0 && (
+              <>
+                <CommandSeparator />
+                <CommandGroup heading={strings.palette.navigate}>
+                  {navItems.map((item) => (
+                    <CommandItem key={item.id} value={`nav-${item.id}`} onSelect={() => run(() => router.push(item.href))}>
+                      <item.icon />
+                      {item.label}
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              </>
+            )}
+
+            {showSignOut && (
+              <>
+                <CommandSeparator />
+                <CommandGroup heading={strings.palette.account}>
+                  <CommandItem value="sign-out" onSelect={() => run(signOut)}>
+                    <LogOutIcon />
+                    {strings.nav.signOut}
+                  </CommandItem>
+                </CommandGroup>
+              </>
+            )}
+          </CommandList>
+          <div className="flex items-center justify-between gap-2 border-t border-glass-border px-3 py-2 text-[11px] text-muted-foreground">
+            <span className="flex items-center gap-1.5">
+              <Kbd>↑</Kbd>
+              <Kbd>↓</Kbd> to move
+              <Kbd className="ml-2">
+                <CornerDownLeftIcon className="size-3" />
+              </Kbd>{" "}
+              to open
+            </span>
+            <span className="flex items-center gap-1.5">
+              <Kbd>Esc</Kbd> to close
+            </span>
+          </div>
+        </Command>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Shortcut label for the search trigger: ⌘K on Apple platforms, Ctrl K elsewhere. */
+export function usePaletteShortcutLabel(): string {
+  const [label, setLabel] = React.useState("Ctrl K");
+  React.useEffect(() => {
+    if (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) setLabel("⌘K");
+  }, []);
+  return label;
+}

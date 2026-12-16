@@ -100,6 +100,18 @@ export function SeverityBadge({ severity, weight, size = "sm", className }: Seve
   );
 }
 
+/** Verdict-colored dot for compact lists (sidebar, command palette). */
+export function VerdictDot({ verdict, className }: { verdict?: string | null; className?: string }) {
+  const v = normalizeVerdict(verdict);
+  return (
+    <span
+      aria-label={strings.verdict[v]}
+      role="img"
+      className={cn("inline-block size-2 shrink-0 rounded-full", TONE_CLASSES[v].dot, className)}
+    />
+  );
+}
+
 /** Small colored dot for dense tables and timelines. */
 export function SeverityDot({ severity, className }: { severity?: string | null; className?: string }) {
   const s = normalizeSeverity(severity);

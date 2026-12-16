@@ -20,6 +20,56 @@ export const strings = {
     settings: "Settings",
     signOut: "Sign out",
     commandPalette: "Search or jump to…",
+    submitSample: "Submit sample",
+    workspace: "Workspace",
+    recentSamples: "Recent samples",
+    liveSessions: "Recent sessions",
+    liveCockpit: "Live cockpit",
+    sample: "Sample",
+    toggleSidebar: "Toggle sidebar",
+    account: "Account",
+  },
+
+  roles: {
+    admin: "Admin",
+    analyst: "Analyst",
+    readonly: "Read-only",
+  },
+
+  shell: {
+    apiOnline: "API online",
+    apiOffline: "API unreachable",
+    apiChecking: "Checking API…",
+    systemStatus: "System status",
+    egress: "Guest egress",
+    realInternetWarning: "Samples detonated now can reach the real internet.",
+    offlineOnly: "Guests stay offline.",
+    batchSandbox: "Batch sandbox (CAPEv2)",
+    connectors: "Connectors",
+    enabled: "Enabled",
+    disabled: "Disabled",
+    configNote: "Shows what is configured on the server. Live connectivity is not probed here.",
+  },
+
+  session: {
+    checking: "Checking your session…",
+    offlineTitle: "Cannot reach the KacaBox API",
+    offlineBody: "Your session could not be verified. Check that the backend is running, then try again.",
+    readOnlyNotice: "Read-only account — submitting, detonating, sharing and notes are disabled.",
+  },
+
+  palette: {
+    title: "Command palette",
+    description: "Search samples or jump to a page",
+    placeholder: "Search samples by hash, file name, IOC… or type a command",
+    samples: "Samples",
+    recent: "Recent",
+    navigate: "Navigate",
+    account: "Account",
+    searching: "Searching…",
+    noResults: "No matching samples or commands.",
+    openByHash: "Open sample by SHA-256",
+    searchHint: "Type at least 2 characters to search samples",
   },
 
   verdict: {
@@ -103,6 +153,18 @@ export const strings = {
     submitting: "Signing in…",
     sessionExpired: "Your session has expired. Please sign in again.",
     signedOut: "You have been signed out.",
+    invalidCredentials: "Incorrect email or password.",
+    invalidEmail: "Enter a valid email address.",
+    authorizedOnly: "Authorized personnel only. Handle every sample as live malware.",
+    heroEyebrow: "Glass Box",
+    heroTitle: "See inside every sample.",
+    heroBody:
+      "Static triage in seconds, interactive KVM detonation with live telemetry, and one-click sharing to your threat-intel stack.",
+    features: [
+      "Stage 1 QuickScan — static analyzers, YARA and IOC extraction",
+      "Stage 2 detonation — live VM, process tree and network telemetry",
+      "Intel graph, MITRE ATT&CK mapping and STIX 2.1 export",
+    ],
   },
 
   errors: {

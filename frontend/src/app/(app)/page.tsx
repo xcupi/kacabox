@@ -4,6 +4,8 @@ import { ChangeEvent, DragEvent, FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { apiFetch, getStoredToken, SampleSummary, verdictBadgeClass } from "@/lib/api";
+import { useSession } from "@/lib/session";
+import { strings } from "@/content/strings";
 
 interface HealthStats {
   network_mode: string;
@@ -14,6 +16,7 @@ interface HealthStats {
 
 export default function DashboardPage() {
   const router = useRouter();
+  const { canAnalyze } = useSession();
   const [samples, setSamples] = useState<SampleSummary[]>([]);
   const [health, setHealth] = useState<HealthStats | null>(null);
   const [query, setQuery] = useState("");
@@ -104,7 +107,7 @@ export default function DashboardPage() {
     <div className="space-y-6">
       {/* Top Status & QuickScan Upload */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="lg:col-span-2 rounded-xl border border-slate-800 bg-[#11192e] p-5">
+        <div id="submit" className="lg:col-span-2 scroll-mt-20 rounded-xl border border-slate-800 bg-[#11192e] p-5">
           <div className="flex items-center justify-between">
             <div>
               <h1 className="text-lg font-semibold text-white">Stage 1 QuickScan — Instant Sample Triage</h1>
@@ -119,24 +122,30 @@ export default function DashboardPage() {
             )}
           </div>
 
-          <label
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
-            onDrop={handleDrop}
-            className={`mt-4 flex flex-col items-center justify-center rounded-lg border-2 border-dashed p-6 cursor-pointer transition ${
-              dragActive
-                ? "border-cyan-400 bg-cyan-500/10"
-                : "border-slate-700 hover:border-cyan-400/70 bg-slate-900/60"
-            }`}
-          >
-            <span className="text-sm font-medium text-cyan-300">
-              {uploading ? "Menjalankan Stage 1 QuickScan..." : "Seret & lepas atau klik untuk pilih sampel / arsip ZIP"}
-            </span>
-            <span className="text-xs text-slate-400 mt-1 text-center">
-              Mendukung 28 modul analyzer: PE, .NET, ELF, PDF, Office/XLM, PCAP/PCAPNG, APK/TPK, Regf Hive, Script, Media &amp; ZIP
-            </span>
-            <input id="sample-file-upload" name="sample_file" type="file" aria-label="Upload sample file" onChange={handleFileUpload} disabled={uploading} className="hidden" />
-          </label>
+          {canAnalyze ? (
+            <label
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+              className={`mt-4 flex flex-col items-center justify-center rounded-lg border-2 border-dashed p-6 cursor-pointer transition ${
+                dragActive
+                  ? "border-cyan-400 bg-cyan-500/10"
+                  : "border-slate-700 hover:border-cyan-400/70 bg-slate-900/60"
+              }`}
+            >
+              <span className="text-sm font-medium text-cyan-300">
+                {uploading ? "Menjalankan Stage 1 QuickScan..." : "Seret & lepas atau klik untuk pilih sampel / arsip ZIP"}
+              </span>
+              <span className="text-xs text-slate-400 mt-1 text-center">
+                Mendukung 28 modul analyzer: PE, .NET, ELF, PDF, Office/XLM, PCAP/PCAPNG, APK/TPK, Regf Hive, Script, Media &amp; ZIP
+              </span>
+              <input id="sample-file-upload" name="sample_file" type="file" aria-label="Upload sample file" onChange={handleFileUpload} disabled={uploading} className="hidden" />
+            </label>
+          ) : (
+            <p className="mt-4 rounded-lg border border-slate-700 bg-slate-900/60 p-4 text-xs text-slate-400">
+              {strings.session.readOnlyNotice}
+            </p>
+          )}
 
           {statusMsg && <p className="mt-3 text-xs text-emerald-300">{statusMsg}</p>}
           {error && (
