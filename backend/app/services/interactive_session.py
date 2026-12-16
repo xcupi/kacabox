@@ -29,6 +29,26 @@ NOISY_DOMAINS = (
     "bing.com",
 )
 
+SUSPICIOUS_CMD_TOKENS = (
+    "powershell",
+    "pwsh",
+    "-enc",
+    "-encodedcommand",
+    "mshta",
+    "certutil",
+    "rundll32",
+    "regsvr32",
+    "wmic",
+    "bitsadmin",
+    "vssadmin",
+    "bcdedit",
+    "wbadmin",
+    "curl ",
+    "wget ",
+    "/dev/tcp/",
+    "bash -i",
+)
+
 
 def classify_event_importance(
     event_type: str,
@@ -38,6 +58,10 @@ def classify_event_importance(
 ) -> bool:
     """ANY.RUN-style 'Only important' filter: hides benign OS/OCSP/Update background chatter."""
     if severity in {"suspicious", "malicious"} or event_type in {"threat", "alert", "control", "metric"}:
+        return True
+
+    cmdline = str(payload.get("cmdline") or payload.get("command") or "").lower()
+    if cmdline and any(tok in cmdline for tok in SUSPICIOUS_CMD_TOKENS):
         return True
 
     proc = (process_name or "").lower()
@@ -110,7 +134,7 @@ def build_cockpit_snapshot(db: Session, run: AnalysisRun, only_important: bool =
 
     sev_rank = {"info": 0, "suspicious": 1, "malicious": 2}
 
-    # First pass: build process nodes and per-PID counters
+    # Pass 1: build all process nodes so out-of-order telemetry events still attribute per-PID counters
     for ev in events:
         if ev.event_type == "process" and ev.pid is not None:
             p = ev.payload or {}
@@ -140,8 +164,11 @@ def build_cockpit_snapshot(db: Session, run: AnalysisRun, only_important: bool =
                     node.severity = ev.severity
                 if p.get("threat_score"):
                     node.threat_score = max(node.threat_score, int(p["threat_score"]))
+                if ev.is_important:
+                    node.is_important = True
 
-        # Increment per-PID counters
+    # Pass 2: increment per-PID counters and bucket events into Cockpit panes
+    for ev in events:
         if ev.pid is not None and ev.pid in processes:
             if ev.event_type == "file":
                 processes[ev.pid].counts["files"] += 1

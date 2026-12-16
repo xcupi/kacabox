@@ -33,9 +33,9 @@ class ArtifactStorage:
                 self._minio_client = None
 
     def _local_path(self, bucket: str, key: str) -> Path:
-        base = Path(self.settings.LOCAL_STORAGE_DIR) / bucket
+        base = (Path(self.settings.LOCAL_STORAGE_DIR) / bucket).resolve()
         target = (base / key).resolve()
-        if not str(target).startswith(str(base.resolve())):
+        if not target.is_relative_to(base):
             raise ValueError("Invalid storage key")
         target.parent.mkdir(parents=True, exist_ok=True)
         return target

@@ -12,10 +12,12 @@ from app.core.storage import ArtifactStorage
 from app.db.base import get_db
 from app.db.models import AnalysisRun, Indicator, Sample, SampleRelation, User
 from app.schemas.sample import AnalysisRunOut, DetonationRequest, SubmissionResponse
+from app.services.cape_adapter import submit_to_cape
 from app.services.integrations.elk import publish_to_elk
 from app.services.integrations.misp import enrich_from_misp
 from app.services.integrations.opencti import enrich_from_opencti
 from app.services.intel_graph import sync_sample_relations
+from app.services.kvm_orchestrator import kvm_orchestrator
 from app.services.quickscan import run_quickscan
 from app.services.scoring import compute_verdict_and_score
 
@@ -301,6 +303,9 @@ def request_dynamic_detonation(
     now = datetime.now(timezone.utc)
     vnc_port = None
     expires_at = None
+    kvm_launch: dict | None = None
+    cape_submission: dict | None = None
+    run_status = "queued"
 
     if payload.execution_mode == "interactive":
         # Allocate first available local QEMU VNC port in 5901..5916
@@ -316,7 +321,26 @@ def request_dynamic_detonation(
             if p not in used_ports:
                 vnc_port = p
                 break
+        if vnc_port is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="All interactive VNC VM slots (5901-5916) are currently in use",
+            )
+        kvm_launch = kvm_orchestrator.revert_and_start_vm(payload.os_profile)
+        live_port = kvm_orchestrator.get_vnc_port(payload.os_profile)
+        if live_port is not None:
+            vnc_port = live_port
         expires_at = now + timedelta(seconds=payload.duration_sec)
+        run_status = "running" if kvm_launch.get("ok") else "failed"
+    else:
+        if settings.CAPE_ENABLED:
+            try:
+                sample_bytes = ArtifactStorage().get_sample(sample.sha256)
+                cape_submission = submit_to_cape(sample_bytes, sample.filename, payload.model_dump())
+                run_status = "running" if cape_submission.get("submitted") else "failed"
+            except Exception as exc:
+                cape_submission = {"submitted": False, "error": str(exc)}
+                run_status = "failed"
 
     run = AnalysisRun(
         sample_sha256=sha256,
@@ -327,21 +351,28 @@ def request_dynamic_detonation(
         duration_sec=payload.duration_sec,
         vnc_port=vnc_port,
         config_json=payload.model_dump(),
-        status="running" if payload.execution_mode == "interactive" else "queued",
+        status=run_status,
         submitted_by=current_user.email,
         started_at=now,
         expires_at=expires_at,
         summary_json={
             "cape_enabled": settings.CAPE_ENABLED,
+            "cape_task_id": cape_submission.get("cape_task_id") if cape_submission else None,
+            "cape_submission": cape_submission,
+            "kvm_launch": kvm_launch,
             "execution_mode": payload.execution_mode,
             "cockpit_url": f"/run/{{run_id}}/cockpit",
             "message": (
                 "Interactive Live Cockpit session initialized."
                 if payload.execution_mode == "interactive"
                 else (
-                    "Queued for CAPEv2 KVM batch detonation."
-                    if settings.CAPE_ENABLED
-                    else "Batch detonation job recorded (set CAPE_ENABLED=true when KVM/CAPEv2 host is active)."
+                    f"Submitted to CAPEv2 (task_id={cape_submission.get('cape_task_id')})."
+                    if cape_submission and cape_submission.get("submitted")
+                    else (
+                        f"CAPEv2 submission failed: {cape_submission.get('error', 'unknown error')}"
+                        if settings.CAPE_ENABLED
+                        else "Batch detonation job recorded (set CAPE_ENABLED=true when KVM/CAPEv2 host is active)."
+                    )
                 )
             ),
         },

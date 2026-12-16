@@ -7,6 +7,7 @@ from app.api.v1.deps import get_current_user, require_admin
 from app.core.config import get_settings
 from app.db.models import User
 from app.services.clamav_client import ping_clamav
+from app.services.kvm_orchestrator import kvm_orchestrator
 from app.services.yara_manager import yara_manager
 
 router = APIRouter(prefix="/integrations", tags=["SOC Integrations & System Health"])
@@ -60,6 +61,7 @@ def check_integrations_health(_: User = Depends(get_current_user)) -> dict[str, 
         "misp": misp_status,
         "elk": elk_status,
         "cape": cape_status,
+        "kvm": kvm_orchestrator.health_check(),
         "clamav": ping_clamav(),
         "yara": yara_manager.stats(),
     }

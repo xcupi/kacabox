@@ -23,7 +23,7 @@ from app.schemas.sample import (
     LiveEventOut,
     SessionExtendRequest,
 )
-from app.services.cape_adapter import ingest_cape_report
+from app.services.cape_adapter import fetch_cape_report, fetch_cape_task_status, ingest_cape_report
 from app.services.integrations.opencti import build_stix_bundle
 from app.services.interactive_session import (
     build_cockpit_snapshot,
@@ -170,6 +170,38 @@ async def capture_manual_screenshot(
     return {"captured": True, "kvm": kvm_res}
 
 
+@router.post("/{run_id}/metrics/poll", response_model=LiveEventOut)
+async def poll_live_vm_metrics(
+    run_id: str,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_analyst),
+) -> LiveTelemetryEvent:
+    """Poll live KVM guest CPU/RAM utilization, record metric event, and stream to Cockpit clients."""
+    run = db.get(AnalysisRun, run_id)
+    if not run:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Analysis run not found")
+
+    metrics = kvm_orchestrator.poll_vm_metrics(run.os_profile)
+    elapsed_ms = 0
+    if run.started_at:
+        started = run.started_at if run.started_at.tzinfo else run.started_at.replace(tzinfo=timezone.utc)
+        elapsed_ms = max(0, int((datetime.now(timezone.utc) - started).total_seconds() * 1000))
+
+    ev = LiveTelemetryEvent(
+        run_id=run_id,
+        event_type="metric",
+        timeshift_ms=elapsed_ms,
+        severity="info",
+        is_important=True,
+        payload=metrics,
+    )
+    db.add(ev)
+    db.commit()
+    db.refresh(ev)
+    await cockpit_hub.broadcast(run_id, LiveEventOut.model_validate(ev).model_dump(mode="json"))
+    return ev
+
+
 @router.post("/{run_id}/stop", response_model=AnalysisRunOut)
 async def stop_session(
     run_id: str,
@@ -181,6 +213,14 @@ async def stop_session(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Analysis run not found")
 
     kvm_res = kvm_orchestrator.stop_and_revert_vm(run.os_profile)
+    artifacts_dir = Path(get_settings().LOCAL_STORAGE_DIR) / "artifacts" / run_id
+    mp4_res: dict[str, Any] | None = None
+    if artifacts_dir.exists() and any(artifacts_dir.glob("frame_*.ppm")):
+        out_mp4 = artifacts_dir / "session.mp4"
+        mp4_res = kvm_orchestrator.encode_mp4_from_frames(artifacts_dir, out_mp4)
+        if mp4_res.get("ok") and out_mp4.exists():
+            run.video_uri = str(out_mp4.resolve())
+
     run.status = "completed"
     run.finished_at = datetime.now(timezone.utc)
     ev = LiveTelemetryEvent(
@@ -189,7 +229,7 @@ async def stop_session(
         timeshift_ms=0,
         severity="info",
         is_important=True,
-        payload={"action": "session_stopped", "by": current_user.email, "kvm": kvm_res},
+        payload={"action": "session_stopped", "by": current_user.email, "kvm": kvm_res, "video": mp4_res},
     )
     db.add(ev)
     db.commit()
@@ -205,9 +245,13 @@ def stream_session_video(
     _: User = Depends(get_current_user),
 ) -> FileResponse:
     run = db.get(AnalysisRun, run_id)
-    if not run or not run.video_uri or not Path(run.video_uri).exists():
+    if not run or not run.video_uri:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session MP4 video not available")
-    return FileResponse(path=run.video_uri, media_type="video/mp4", filename=f"kacabox_{run_id}.mp4")
+    storage_root = Path(get_settings().LOCAL_STORAGE_DIR).resolve()
+    video_path = Path(run.video_uri).resolve()
+    if not video_path.is_relative_to(storage_root) or not video_path.exists():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session MP4 video not available")
+    return FileResponse(path=str(video_path), media_type="video/mp4", filename=f"kacabox_{run_id}.mp4")
 
 
 @router.get("/{run_id}/export/bundle")
@@ -248,6 +292,31 @@ def ingest_cape_result(
     return ingest_cape_report(db, run, report)
 
 
+@router.post("/{run_id}/sync-cape")
+def sync_cape_task_result(
+    run_id: str,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_analyst),
+) -> dict[str, Any]:
+    """Poll CAPEv2 for this run's task_id and auto-ingest the behavioral report once reported."""
+    run = db.get(AnalysisRun, run_id)
+    if not run:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Analysis run not found")
+    task_id = (run.summary_json or {}).get("cape_task_id")
+    if task_id is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Run has no associated CAPEv2 task_id")
+    st = fetch_cape_task_status(task_id)
+    if not st.get("ok"):
+        return {"synced": False, "cape_task_id": task_id, **st}
+    if str(st.get("status", "")).lower() != "reported":
+        return {"synced": False, "cape_task_id": task_id, "cape_status": st.get("status")}
+    report = fetch_cape_report(task_id)
+    if not report:
+        return {"synced": False, "cape_task_id": task_id, "error": "Failed to fetch CAPEv2 report"}
+    ingested = ingest_cape_report(db, run, report)
+    return {"synced": True, "cape_task_id": task_id, **ingested}
+
+
 def _validate_ws_token(token: str | None) -> bool:
     if not token:
         return False
@@ -283,32 +352,40 @@ async def ws_novnc_proxy(websocket: WebSocket, run_id: str, token: str | None = 
     db = SessionLocal()
     try:
         run = db.get(AnalysisRun, run_id)
-        if not run or not run.vnc_port:
+        if not run or not run.vnc_port or not (5900 <= int(run.vnc_port) <= 5999):
             await websocket.close(code=4404)
             return
-        vnc_port = run.vnc_port
+        vnc_port = int(run.vnc_port)
     finally:
         db.close()
 
-    await websocket.accept(subprotocol="binary")
+    subprotos = websocket.headers.get("sec-websocket-protocol", "")
+    chosen_subproto = "binary" if "binary" in subprotos else None
+    await websocket.accept(subprotocol=chosen_subproto)
     try:
-        reader, writer = await asyncio.open_connection("127.0.0.1", vnc_port)
-    except OSError:
+        reader, writer = await asyncio.wait_for(asyncio.open_connection("127.0.0.1", vnc_port), timeout=5.0)
+    except (OSError, asyncio.TimeoutError):
         await websocket.close(code=4503, reason="QEMU VNC backend not listening yet")
         return
 
     async def tcp_to_ws() -> None:
-        while True:
-            chunk = await reader.read(65536)
-            if not chunk:
-                break
-            await websocket.send_bytes(chunk)
+        try:
+            while True:
+                chunk = await reader.read(65536)
+                if not chunk:
+                    break
+                await websocket.send_bytes(chunk)
+        except (WebSocketDisconnect, RuntimeError, OSError):
+            pass
 
     async def ws_to_tcp() -> None:
-        while True:
-            data = await websocket.receive_bytes()
-            writer.write(data)
-            await writer.drain()
+        try:
+            while True:
+                data = await websocket.receive_bytes()
+                writer.write(data)
+                await writer.drain()
+        except (WebSocketDisconnect, RuntimeError, OSError):
+            pass
 
     t1 = asyncio.create_task(tcp_to_ws())
     t2 = asyncio.create_task(ws_to_tcp())
@@ -316,6 +393,14 @@ async def ws_novnc_proxy(websocket: WebSocket, run_id: str, token: str | None = 
         _, pending = await asyncio.wait({t1, t2}, return_when=asyncio.FIRST_COMPLETED)
         for p in pending:
             p.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
     finally:
-        writer.close()
-        await websocket.close()
+        try:
+            writer.close()
+            await writer.wait_closed()
+        except Exception:
+            pass
+        try:
+            await websocket.close()
+        except Exception:
+            pass
