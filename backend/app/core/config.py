@@ -56,6 +56,7 @@ class Settings(BaseSettings):
     NETWORK_EGRESS_MODE: str = "wireguard_killswitch"
     KVM_ENABLED: bool = False
     KVM_DRY_RUN: bool = True
+    KVM_LIBVIRT_URI: str = "qemu:///system"
     KVM_VM_WIN10: str = "kacabox-win10-x64"
     KVM_VM_WIN11: str = "kacabox-win11-x64"
     KVM_VM_UBUNTU24: str = "kacabox-ubuntu24-x64"

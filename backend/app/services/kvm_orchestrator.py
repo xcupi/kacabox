@@ -19,8 +19,12 @@ class KvmOrchestrator:
         settings = get_settings()
         self.dry_run = settings.KVM_DRY_RUN if dry_run is None else dry_run
         self.enabled = settings.KVM_ENABLED
+        self.uri = settings.KVM_LIBVIRT_URI
         # Track previous (monotonic_sec, cpu_time_ns) per VM for real live CPU % deltas
         self._prev_cpu_sample: dict[str, tuple[float, float]] = {}
+
+    def _virsh(self, *args: str, timeout: int = 30) -> dict[str, Any]:
+        return self._run_cmd(["virsh", "-c", self.uri, *args], timeout=timeout)
 
     @staticmethod
     def _validate_name(name: str) -> str:
@@ -67,10 +71,14 @@ class KvmOrchestrator:
             }
 
     def health_check(self) -> dict[str, Any]:
-        """Inspect host KVM virtualization readiness (/dev/kvm, qemu, virsh, ffmpeg)."""
+        """Inspect host KVM virtualization readiness (/dev/kvm, libvirt socket, qemu, virsh, ffmpeg)."""
         kvm_dev = Path("/dev/kvm")
         kvm_exists = kvm_dev.exists()
         kvm_rw = kvm_exists and os.access(kvm_dev, os.R_OK | os.W_OK)
+        libvirt_sock = Path("/run/libvirt/libvirt-sock")
+        if not libvirt_sock.exists():
+            libvirt_sock = Path("/var/run/libvirt/libvirt-sock")
+        libvirt_sock_rw = libvirt_sock.exists() and os.access(libvirt_sock, os.R_OK | os.W_OK)
         virsh_path = shutil.which("virsh")
         qemu_path = shutil.which("qemu-system-x86_64")
         ffmpeg_path = shutil.which("ffmpeg")
@@ -78,9 +86,11 @@ class KvmOrchestrator:
         return {
             "enabled": self.enabled,
             "dry_run": self.dry_run,
+            "libvirt_uri": self.uri,
             "ready_for_live_kvm": ready,
             "dev_kvm_exists": kvm_exists,
             "dev_kvm_accessible": kvm_rw,
+            "libvirt_socket_accessible": libvirt_sock_rw,
             "virsh": virsh_path,
             "qemu_x86_64": qemu_path,
             "ffmpeg": ffmpeg_path,
@@ -89,7 +99,7 @@ class KvmOrchestrator:
     def get_vnc_port(self, os_profile: str) -> int | None:
         """Query libvirt for the active QEMU VNC TCP port (`:1` -> 5901)."""
         vm = self.resolve_vm_name(os_profile)
-        res = self._run_cmd(["virsh", "vncdisplay", vm], timeout=10)
+        res = self._virsh("vncdisplay", vm, timeout=10)
         if res.get("dry_run") or not res.get("ok"):
             return None
         m = VNC_DISPLAY_RE.search(res.get("stdout", ""))
@@ -101,27 +111,27 @@ class KvmOrchestrator:
     def revert_and_start_vm(self, os_profile: str, snapshot: str | None = None) -> dict[str, Any]:
         vm = self.resolve_vm_name(os_profile)
         snap = self._validate_name(snapshot or get_settings().KVM_CLEAN_SNAPSHOT)
-        res = self._run_cmd(["virsh", "snapshot-revert", vm, snap, "--running"], timeout=45)
+        res = self._virsh("snapshot-revert", vm, snap, "--running", timeout=45)
         self._prev_cpu_sample.pop(vm, None)
         return {"action": "revert_and_start", "vm": vm, "snapshot": snap, **res}
 
     def reboot_vm(self, os_profile: str) -> dict[str, Any]:
         vm = self.resolve_vm_name(os_profile)
-        res = self._run_cmd(["virsh", "reboot", vm], timeout=15)
+        res = self._virsh("reboot", vm, timeout=15)
         return {"action": "reboot", "vm": vm, **res}
 
     def stop_and_revert_vm(self, os_profile: str, snapshot: str | None = None) -> dict[str, Any]:
         vm = self.resolve_vm_name(os_profile)
         snap = self._validate_name(snapshot or get_settings().KVM_CLEAN_SNAPSHOT)
-        destroy_res = self._run_cmd(["virsh", "destroy", vm], timeout=20)
-        revert_res = self._run_cmd(["virsh", "snapshot-revert", vm, snap], timeout=45)
+        destroy_res = self._virsh("destroy", vm, timeout=20)
+        revert_res = self._virsh("snapshot-revert", vm, snap, timeout=45)
         self._prev_cpu_sample.pop(vm, None)
         return {"action": "stop_and_revert", "vm": vm, "destroy": destroy_res, "revert": revert_res}
 
     def poll_vm_metrics(self, os_profile: str) -> dict[str, float]:
         """Collect live guest CPU & RAM utilization from virsh domstats for the Cockpit Sparkline."""
         vm = self.resolve_vm_name(os_profile)
-        res = self._run_cmd(["virsh", "domstats", vm, "--cpu-total", "--balloon", "--vcpu"], timeout=5)
+        res = self._virsh("domstats", vm, "--cpu-total", "--balloon", "--vcpu", timeout=5)
         if res.get("dry_run") or not res.get("ok"):
             return {"cpu_percent": 0.0, "ram_percent": 0.0}
 
@@ -161,7 +171,7 @@ class KvmOrchestrator:
     def capture_screenshot(self, os_profile: str, out_path: Path) -> dict[str, Any]:
         vm = self.resolve_vm_name(os_profile)
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        res = self._run_cmd(["virsh", "screenshot", vm, "--file", str(out_path)], timeout=10)
+        res = self._virsh("screenshot", vm, "--file", str(out_path), timeout=10)
         return {"action": "screenshot", "vm": vm, "path": str(out_path), **res}
 
     def encode_mp4_from_frames(self, frames_dir: Path, out_mp4: Path, fps: int = 2) -> dict[str, Any]:
