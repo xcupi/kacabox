@@ -79,6 +79,7 @@ export default function LiveCockpitPage() {
   const [bottomTab, setBottomTab] = useState<BottomTab>("http");
   const [procFilter, setProcFilter] = useState("");
   const [selectedPid, setSelectedPid] = useState<number | null>(null);
+  const [filterBySelectedPid, setFilterBySelectedPid] = useState(false);
   const [wsConnected, setWsConnected] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -100,15 +101,47 @@ export default function LiveCockpitPage() {
     const token = getStoredToken();
     if (!token) return;
 
-    const wsBase = API_BASE.replace(/^http/, "ws");
-    const ws = new WebSocket(`${wsBase}/api/v1/runs/${runId}/ws/telemetry?token=${encodeURIComponent(token)}`);
-    ws.onopen = () => setWsConnected(true);
-    ws.onclose = () => setWsConnected(false);
-    ws.onmessage = () => {
-      // Refresh snapshot when live telemetry arrives
-      loadSnapshot(onlyImportant);
+    let cancelled = false;
+    let ws: WebSocket | null = null;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+    let retryDelay = 1500;
+
+    const scheduleRefresh = () => {
+      if (refreshTimer) return;
+      refreshTimer = setTimeout(() => {
+        refreshTimer = null;
+        if (!cancelled) loadSnapshot(onlyImportant);
+      }, 250);
     };
-    return () => ws.close();
+
+    const connectWs = () => {
+      if (cancelled) return;
+      const wsBase = API_BASE.replace(/^http/, "ws");
+      ws = new WebSocket(`${wsBase}/api/v1/runs/${runId}/ws/telemetry?token=${encodeURIComponent(token)}`);
+      ws.onopen = () => {
+        setWsConnected(true);
+        retryDelay = 1500;
+      };
+      ws.onclose = () => {
+        setWsConnected(false);
+        if (!cancelled) {
+          reconnectTimer = setTimeout(connectWs, retryDelay);
+          retryDelay = Math.min(10000, retryDelay * 2);
+        }
+      };
+      ws.onmessage = () => {
+        scheduleRefresh();
+      };
+    };
+
+    connectWs();
+    return () => {
+      cancelled = true;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      if (refreshTimer) clearTimeout(refreshTimer);
+      ws?.close();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runId, onlyImportant]);
 
@@ -189,7 +222,7 @@ export default function LiveCockpitPage() {
     return <div className="text-sm text-slate-400">Menghubungkan ke KacaBox Live SOC Cockpit...</div>;
   }
 
-  const activeRows: LiveEvent[] =
+  const rawActiveRows: LiveEvent[] =
     bottomTab === "http"
       ? snap.http_requests
       : bottomTab === "connections"
@@ -204,6 +237,12 @@ export default function LiveCockpitPage() {
       ? snap.registry_events
       : snap.debug_output;
 
+  const activeRows: LiveEvent[] =
+    filterBySelectedPid && selectedPid !== null
+      ? rawActiveRows.filter((ev) => ev.pid === selectedPid)
+      : rawActiveRows;
+
+  const latestMetric = snap.metrics[snap.metrics.length - 1];
   const latestAlert = snap.alerts[snap.alerts.length - 1];
 
   return (
@@ -318,16 +357,28 @@ export default function LiveCockpitPage() {
                 ))}
               </div>
 
-              <label htmlFor="cockpit-only-important" className="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer">
-                <input
-                  id="cockpit-only-important"
-                  name="only_important"
-                  type="checkbox"
-                  checked={onlyImportant}
-                  onChange={(e) => setOnlyImportant(e.target.checked)}
-                />
-                Only important
-              </label>
+              <div className="flex items-center gap-3">
+                {selectedPid !== null && (
+                  <label className="flex items-center gap-1.5 text-[11px] text-cyan-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={filterBySelectedPid}
+                      onChange={(e) => setFilterBySelectedPid(e.target.checked)}
+                    />
+                    PID [{selectedPid}] only
+                  </label>
+                )}
+                <label htmlFor="cockpit-only-important" className="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer">
+                  <input
+                    id="cockpit-only-important"
+                    name="only_important"
+                    type="checkbox"
+                    checked={onlyImportant}
+                    onChange={(e) => setOnlyImportant(e.target.checked)}
+                  />
+                  Only important
+                </label>
+              </div>
             </div>
 
             <div className="mt-2 max-h-56 overflow-y-auto">
@@ -381,8 +432,9 @@ export default function LiveCockpitPage() {
           <div className="px-4 py-2.5 border-b border-slate-800 bg-slate-950/40">
             <div className="flex justify-between text-[10px] text-slate-400 mb-1">
               <span>Live Guest Resources</span>
-              <span>
-                <span className="text-cyan-400">CPU</span> · <span className="text-amber-400">RAM</span>
+              <span className="font-mono">
+                <span className="text-cyan-400">CPU {latestMetric ? `${latestMetric.cpu_percent}%` : "-"}</span> ·{" "}
+                <span className="text-amber-400">RAM {latestMetric ? `${latestMetric.ram_percent}%` : "-"}</span>
               </span>
             </div>
             <svg viewBox="0 0 220 38" className="w-full h-10 bg-slate-950/70 rounded border border-slate-800">

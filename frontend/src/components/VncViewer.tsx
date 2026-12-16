@@ -21,6 +21,7 @@ export default function VncViewer({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const rfbRef = useRef<{ sendCtrlAltDel: () => void; disconnect: () => void } | null>(null);
   const [status, setStatus] = useState<"idle" | "connecting" | "connected" | "disconnected">("idle");
+  const [disconnectNote, setDisconnectNote] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -30,11 +31,13 @@ export default function VncViewer({
     const token = getStoredToken();
     if (!token) {
       setStatus("disconnected");
+      setDisconnectNote("Token autentikasi belum tersedia.");
       return;
     }
 
     let cancelled = false;
     setStatus("connecting");
+    setDisconnectNote(null);
 
     (async () => {
       try {
@@ -46,11 +49,23 @@ export default function VncViewer({
         const rfb = new RFB(containerRef.current, wsUrl);
         rfb.scaleViewport = true;
         rfb.resizeSession = true;
-        rfb.addEventListener("connect", () => setStatus("connected"));
-        rfb.addEventListener("disconnect", () => setStatus("disconnected"));
+        rfb.addEventListener("connect", () => {
+          setStatus("connected");
+          setDisconnectNote(null);
+        });
+        rfb.addEventListener("disconnect", (ev: Event) => {
+          const detail = (ev as CustomEvent<{ clean?: boolean }>)?.detail;
+          setStatus("disconnected");
+          setDisconnectNote(
+            detail?.clean
+              ? "Sesi VNC ditutup dengan bersih."
+              : "Koneksi ke QEMU VNC proxy terputus atau guest VM belum listen di port VNC."
+          );
+        });
         rfbRef.current = rfb;
-      } catch {
+      } catch (err) {
         setStatus("disconnected");
+        setDisconnectNote(err instanceof Error ? err.message : "Gagal menginisialisasi klien noVNC.");
       }
     })();
 
@@ -132,7 +147,8 @@ export default function VncViewer({
                   <p className="text-xs text-slate-400">
                     {status === "connecting"
                       ? "Menghubungkan ke QEMU VNC WebSocket proxy..."
-                      : "QEMU Guest VM VNC belum aktif pada host lokal ini. Saat dideploy di bare-metal Tier 1, desktop Windows/Ubuntu tampil interaktif penuh di sini."}
+                      : disconnectNote ||
+                        "QEMU Guest VM VNC belum aktif pada host lokal ini. Saat dideploy di bare-metal Tier 1, desktop Windows/Ubuntu tampil interaktif penuh di sini."}
                   </p>
                 </div>
               </div>
