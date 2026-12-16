@@ -107,14 +107,14 @@ export default function VncViewer({
               <button
                 type="button"
                 onClick={() => rfbRef.current?.sendCtrlAltDel()}
-                className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
+                className="px-2 py-0.5 rounded-sm bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
               >
                 Ctrl+Alt+Del
               </button>
               <button
                 type="button"
                 onClick={() => setAttempt((a) => a + 1)}
-                className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700"
+                className="px-2 py-0.5 rounded-sm bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700"
               >
                 Reconnect VNC
               </button>
@@ -124,7 +124,7 @@ export default function VncViewer({
             <button
               type="button"
               onClick={onCaptureScreenshot}
-              className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
+              className="px-2 py-0.5 rounded-sm bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
             >
               Screenshot
             </button>
@@ -132,7 +132,7 @@ export default function VncViewer({
         </div>
       </div>
 
-      <div className="relative h-[340px] bg-gradient-to-b from-[#0a1020] to-[#060911]">
+      <div className="relative h-[340px] bg-linear-to-b from-[#0a1020] to-[#060911]">
         {videoUrl && status !== "connected" ? (
           <video controls className="w-full h-full object-contain bg-black" src={videoUrl} />
         ) : (

@@ -255,7 +255,7 @@ export default function LiveCockpitPage() {
           </Link>
           <span className="text-slate-500">|</span>
           <span className="font-semibold text-white">{snap.sample_filename}</span>
-          <span className="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-cyan-300 uppercase text-[10px]">
+          <span className="px-2 py-0.5 rounded-sm bg-slate-800 border border-slate-700 text-cyan-300 uppercase text-[10px]">
             {snap.run.os_profile} · {snap.run.network_mode}
           </span>
           <span
@@ -270,30 +270,30 @@ export default function LiveCockpitPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="font-mono text-slate-300 bg-slate-900 border border-slate-700 px-2.5 py-1 rounded">
+          <span className="font-mono text-slate-300 bg-slate-900 border border-slate-700 px-2.5 py-1 rounded-sm">
             Duration: {snap.run.duration_sec}s · Status: {snap.run.status.toUpperCase()}
           </span>
           <button
             onClick={() => sessionAction("extend")}
-            className="rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1 text-cyan-300"
+            className="rounded-sm bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1 text-cyan-300"
           >
             +60s Extend
           </button>
           <button
             onClick={() => sessionAction("reboot")}
-            className="rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1 text-amber-300"
+            className="rounded-sm bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1 text-amber-300"
           >
             Reboot VM
           </button>
           <button
             onClick={downloadBundleZip}
-            className="rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1 text-emerald-300"
+            className="rounded-sm bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1 text-emerald-300"
           >
             Export Bundle ZIP
           </button>
           <button
             onClick={() => sessionAction("stop")}
-            className="rounded bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 px-2.5 py-1 text-rose-300 font-semibold"
+            className="rounded-sm bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 px-2.5 py-1 text-rose-300 font-semibold"
           >
             Stop &amp; Finalize
           </button>
@@ -407,7 +407,7 @@ export default function LiveCockpitPage() {
                           {ev.process_name || "-"}
                         </td>
                         <td className="py-1.5 pr-2">
-                          <span className={`px-1.5 py-0.5 rounded border text-[10px] uppercase ${verdictBadgeClass(ev.severity)}`}>
+                          <span className={`px-1.5 py-0.5 rounded-sm border text-[10px] uppercase ${verdictBadgeClass(ev.severity)}`}>
                             {ev.severity}
                           </span>
                         </td>
@@ -437,7 +437,7 @@ export default function LiveCockpitPage() {
                 <span className="text-amber-400">RAM {latestMetric ? `${latestMetric.ram_percent}%` : "-"}</span>
               </span>
             </div>
-            <svg viewBox="0 0 220 38" className="w-full h-10 bg-slate-950/70 rounded border border-slate-800">
+            <svg viewBox="0 0 220 38" className="w-full h-10 bg-slate-950/70 rounded-sm border border-slate-800">
               <polyline fill="none" stroke="#22d3ee" strokeWidth="1.5" points={cpuPoints} />
               <polyline fill="none" stroke="#f59e0b" strokeWidth="1.5" points={ramPoints} />
             </svg>
@@ -453,7 +453,7 @@ export default function LiveCockpitPage() {
               value={procFilter}
               onChange={(e) => setProcFilter(e.target.value)}
               placeholder="Filter process by PID, name, or cmdline..."
-              className="w-full rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white focus:border-cyan-400 focus:outline-none"
+              className="w-full rounded-sm border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white focus:border-cyan-400 focus:outline-hidden"
             />
           </div>
 
@@ -480,7 +480,7 @@ export default function LiveCockpitPage() {
                       {proc.badges.map((b) => (
                         <span
                           key={b}
-                          className="px-1 py-0.2 rounded bg-indigo-500/20 border border-indigo-400/40 text-indigo-300 text-[9px] font-bold"
+                          className="px-1 py-0.2 rounded-sm bg-indigo-500/20 border border-indigo-400/40 text-indigo-300 text-[9px] font-bold"
                         >
                           {b}
                         </span>
@@ -517,7 +517,7 @@ export default function LiveCockpitPage() {
                 <strong className="text-slate-200">+{selectedProcess.start_ms}ms</strong>
                 {selectedProcess.exit_ms != null ? ` → Exit: +${selectedProcess.exit_ms}ms` : " (Running)"}
               </div>
-              <div className="font-mono text-[10px] bg-slate-900 border border-slate-800 rounded p-2 text-slate-300 break-all">
+              <div className="font-mono text-[10px] bg-slate-900 border border-slate-800 rounded-sm p-2 text-slate-300 break-all">
                 {selectedProcess.cmdline || "(no command line)"}
               </div>
             </div>
@@ -528,7 +528,7 @@ export default function LiveCockpitPage() {
       {/* Pane 4: Live Detection Alert Ticker Bar */}
       <div className="rounded-lg border border-slate-800 bg-[#0f1629] px-4 py-2 flex items-center justify-between text-xs">
         <div className="flex items-center gap-2 truncate">
-          <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-bold uppercase">
+          <span className="px-1.5 py-0.5 rounded-sm bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-bold uppercase">
             Live Ticker
           </span>
           <span className="text-slate-300 truncate">

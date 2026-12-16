@@ -102,10 +102,10 @@ export default function IntelGraphView({ nodes, edges }: IntelGraphViewProps) {
           return (
             <div
               key={node.id}
-              className="flex items-center justify-between rounded border border-slate-800 bg-slate-900/70 px-2.5 py-1.5 text-xs"
+              className="flex items-center justify-between rounded-sm border border-slate-800 bg-slate-900/70 px-2.5 py-1.5 text-xs"
             >
               <div className="truncate">
-                <span className="text-[10px] uppercase px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 mr-2">
+                <span className="text-[10px] uppercase px-1.5 py-0.5 rounded-sm bg-slate-800 text-cyan-300 mr-2">
                   {node.node_type}
                 </span>
                 {pivotSha ? (

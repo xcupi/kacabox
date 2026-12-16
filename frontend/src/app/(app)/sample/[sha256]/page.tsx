@@ -203,7 +203,7 @@ export default function SampleOverviewPage() {
               {data.verdict} · {data.threat_score}/100
             </span>
             {data.malware_family && (
-              <span className="px-2.5 py-1 rounded bg-rose-500/20 border border-rose-500/40 text-rose-200 text-xs font-semibold">
+              <span className="px-2.5 py-1 rounded-sm bg-rose-500/20 border border-rose-500/40 text-rose-200 text-xs font-semibold">
                 {data.malware_family}
               </span>
             )}
@@ -325,7 +325,7 @@ export default function SampleOverviewPage() {
                 <div key={ind.id} className="rounded-lg border border-slate-800 bg-slate-900/70 p-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-white">{ind.title}</span>
-                    <span className={`px-2 py-0.5 rounded border text-[10px] uppercase ${verdictBadgeClass(ind.severity)}`}>
+                    <span className={`px-2 py-0.5 rounded-sm border text-[10px] uppercase ${verdictBadgeClass(ind.severity)}`}>
                       {ind.severity} (+{ind.score_weight})
                     </span>
                   </div>
@@ -356,7 +356,7 @@ export default function SampleOverviewPage() {
                 {data.runs.map((r) => (
                   <div
                     key={r.id}
-                    className="flex items-center justify-between rounded border border-slate-800 bg-slate-900/70 px-3 py-2 text-xs"
+                    className="flex items-center justify-between rounded-sm border border-slate-800 bg-slate-900/70 px-3 py-2 text-xs"
                   >
                     <div>
                       <span className="uppercase font-semibold text-cyan-300">{r.stage}</span> · {r.os_profile} ·{" "}
@@ -366,12 +366,12 @@ export default function SampleOverviewPage() {
                       {r.stage === "dynamic" && (
                         <Link
                           href={`/run/${r.id}/cockpit`}
-                          className="px-2 py-0.5 rounded bg-cyan-500/20 border border-cyan-500/40 text-cyan-300 text-[10px] hover:bg-cyan-500/30"
+                          className="px-2 py-0.5 rounded-sm bg-cyan-500/20 border border-cyan-500/40 text-cyan-300 text-[10px] hover:bg-cyan-500/30"
                         >
                           Open Cockpit
                         </Link>
                       )}
-                      <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-200 uppercase text-[10px]">
+                      <span className="px-2 py-0.5 rounded-sm bg-slate-800 text-slate-200 uppercase text-[10px]">
                         {r.status}
                       </span>
                     </div>
@@ -396,7 +396,7 @@ export default function SampleOverviewPage() {
             ) : (
               <div className="space-y-2">
                 {data.mitre_attack.map((m) => (
-                  <div key={`${m.tactic}-${m.technique_id}`} className="rounded border border-slate-800 bg-slate-900/70 p-3">
+                  <div key={`${m.tactic}-${m.technique_id}`} className="rounded-sm border border-slate-800 bg-slate-900/70 p-3">
                     <div className="flex justify-between text-xs">
                       <span className="font-semibold text-cyan-300">{m.technique_id}</span>
                       <span className="text-slate-400">{m.tactic}</span>
@@ -414,7 +414,7 @@ export default function SampleOverviewPage() {
               <h3 className="text-xs text-slate-400 uppercase mb-1">Domains ({data.extracted_iocs.domains?.length || 0})</h3>
               <div className="flex flex-wrap gap-1.5">
                 {(data.extracted_iocs.domains || []).map((d) => (
-                  <span key={d} className="font-mono text-xs px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-amber-300">
+                  <span key={d} className="font-mono text-xs px-2 py-0.5 rounded-sm bg-slate-900 border border-slate-700 text-amber-300">
                     {d}
                   </span>
                 ))}
@@ -424,7 +424,7 @@ export default function SampleOverviewPage() {
               <h3 className="text-xs text-slate-400 uppercase mb-1">IP Addresses ({data.extracted_iocs.ips?.length || 0})</h3>
               <div className="flex flex-wrap gap-1.5">
                 {(data.extracted_iocs.ips || []).map((ip) => (
-                  <span key={ip} className="font-mono text-xs px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-rose-300">
+                  <span key={ip} className="font-mono text-xs px-2 py-0.5 rounded-sm bg-slate-900 border border-slate-700 text-rose-300">
                     {ip}
                   </span>
                 ))}
@@ -584,7 +584,7 @@ export default function SampleOverviewPage() {
                   name="os_profile"
                   value={osProfile}
                   onChange={(e) => setOsProfile(e.target.value)}
-                  className="w-full rounded border border-slate-700 bg-slate-900 px-2.5 py-2 text-white"
+                  className="w-full rounded-sm border border-slate-700 bg-slate-900 px-2.5 py-2 text-white"
                 >
                   <option value="win10_x64">Windows 10 64-bit (Enterprise Eval)</option>
                   <option value="win11_x64">Windows 11 64-bit (Enterprise Eval)</option>
@@ -598,7 +598,7 @@ export default function SampleOverviewPage() {
                   name="network_mode"
                   value={networkMode}
                   onChange={(e) => setNetworkMode(e.target.value)}
-                  className="w-full rounded border border-slate-700 bg-slate-900 px-2.5 py-2 text-white"
+                  className="w-full rounded-sm border border-slate-700 bg-slate-900 px-2.5 py-2 text-white"
                 >
                   <option value="inetsim">Simulated Network (INetSim)</option>
                   <option value="tor">Route via TOR</option>
@@ -615,7 +615,7 @@ export default function SampleOverviewPage() {
                   name="start_directory"
                   value={startDirectory}
                   onChange={(e) => setStartDirectory(e.target.value)}
-                  className="w-full rounded border border-slate-700 bg-slate-900 px-2.5 py-2 text-white"
+                  className="w-full rounded-sm border border-slate-700 bg-slate-900 px-2.5 py-2 text-white"
                 >
                   <option value="temp">Temp Directory (%TEMP%)</option>
                   <option value="desktop">Desktop</option>
@@ -629,7 +629,7 @@ export default function SampleOverviewPage() {
                   name="os_locale"
                   value={osLocale}
                   onChange={(e) => setOsLocale(e.target.value)}
-                  className="w-full rounded border border-slate-700 bg-slate-900 px-2.5 py-2 text-white"
+                  className="w-full rounded-sm border border-slate-700 bg-slate-900 px-2.5 py-2 text-white"
                 >
                   <option value="en-US">United States (en-US)</option>
                   <option value="id-ID">Indonesia (id-ID)</option>
@@ -663,7 +663,7 @@ export default function SampleOverviewPage() {
                 name="action_script"
                 value={actionScript}
                 onChange={(e) => setActionScript(e.target.value)}
-                className="w-full rounded border border-slate-700 bg-slate-900 px-2.5 py-2 text-white"
+                className="w-full rounded-sm border border-slate-700 bg-slate-900 px-2.5 py-2 text-white"
               >
                 <option value="default">Default Analysis</option>
                 <option value="heavy_anti_evasion">Heavy Anti-Evasion</option>

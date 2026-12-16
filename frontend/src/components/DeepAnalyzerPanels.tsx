@@ -220,7 +220,7 @@ export default function DeepAnalyzerPanels({ staticMetadata }: DeepAnalyzerPanel
             <div key={def.key} className="rounded-xl border border-slate-800 bg-[#11192e] p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className={`px-2 py-0.5 rounded border text-[10px] font-bold uppercase shrink-0 ${def.accent}`}>
+                  <span className={`px-2 py-0.5 rounded-sm border text-[10px] font-bold uppercase shrink-0 ${def.accent}`}>
                     {def.badge}
                   </span>
                   <h3 className="text-xs font-semibold text-white truncate">{def.label}</h3>
