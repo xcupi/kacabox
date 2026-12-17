@@ -49,6 +49,8 @@ interface ConnectorEnv {
   flag: string;
   url: string;
   token: string;
+  /** Replaces the default "Check <token>" hint for 4xx answers. */
+  authHint?: string;
 }
 
 function connector(
@@ -75,7 +77,7 @@ function connector(
       state: "warn",
       label: S.stateWarn,
       summary: S.connectorAuth(h.http_status),
-      hint: S.tokenHint(env.token),
+      hint: env.authHint ?? S.tokenHint(env.token),
       facts,
     };
   }
@@ -255,6 +257,8 @@ export function probeItems(h: IntegrationsHealth, formatTime: (iso: string | nul
       flag: "ELK_ENABLED",
       url: "ELK_URL",
       token: "ELK_API_KEY",
+      // The probe sends only ELK_API_KEY, while pushes can also use ELK_USERNAME/ELK_PASSWORD.
+      authHint: S.elkAuthHint,
     }),
   ].filter((x): x is HealthItem => x !== null);
 }

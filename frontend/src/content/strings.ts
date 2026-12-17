@@ -844,6 +844,8 @@ export const strings = {
     enableHint: (flag: string, url: string) => `Set ${flag}=true and ${url} to connect it.`,
     urlHint: (url: string) => `Set ${url}.`,
     tokenHint: (token: string) => `Check ${token}.`,
+    elkAuthHint:
+      "Check ELK_API_KEY. This check sends only the API key, so a setup with ELK_USERNAME and ELK_PASSWORD can show 401 here while pushes still work.",
     errorDetails: "Error details",
     httpStatus: "HTTP status",
   },
