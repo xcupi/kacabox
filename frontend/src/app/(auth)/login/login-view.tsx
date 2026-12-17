@@ -103,7 +103,10 @@ export function LoginView() {
   return (
     <div className="grid min-h-svh lg:grid-cols-[1.1fr_1fr]">
       {/* Brand panel */}
-      <section className="relative hidden flex-col justify-between overflow-hidden border-r border-glass-border p-10 lg:flex xl:p-14">
+      <aside
+        aria-label={strings.auth.aboutLabel}
+        className="relative hidden flex-col justify-between overflow-hidden border-r border-glass-border p-10 lg:flex xl:p-14"
+      >
         <BrandLogo />
         <div className="space-y-8">
           <HeroVisual />
@@ -125,10 +128,10 @@ export function LoginView() {
           <TriangleAlertIcon className="size-3.5 text-suspicious" aria-hidden />
           {strings.auth.authorizedOnly}
         </p>
-      </section>
+      </aside>
 
       {/* Sign-in form */}
-      <section className="flex items-center justify-center px-4 py-10 sm:px-10">
+      <main className="flex items-center justify-center px-4 py-10 sm:px-10">
         <div className="w-full max-w-sm space-y-6">
           <BrandLogo className="lg:hidden" />
           <div className="space-y-1.5">
@@ -217,7 +220,7 @@ export function LoginView() {
 
           <p className="text-xs text-muted-foreground lg:hidden">{strings.auth.authorizedOnly}</p>
         </div>
-      </section>
+      </main>
     </div>
   );
 }

@@ -49,7 +49,7 @@ export function OverviewKpis({ samples }: { samples: SampleSummary[] | null }) {
         loading={waiting}
         meter={
           stats && stats.total_samples > 0
-            ? { value: stats.malicious_samples, max: stats.total_samples, label: "Malicious share of all samples" }
+            ? { value: stats.malicious_samples, max: stats.total_samples, label: strings.overview.maliciousShareLabel }
             : undefined
         }
         hint={share !== null ? strings.overview.maliciousShare(formatPercent(share, share > 0 && share < 1 ? 1 : 0)) : undefined}

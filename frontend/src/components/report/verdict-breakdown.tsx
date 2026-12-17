@@ -106,13 +106,23 @@ export function VerdictBreakdown({ explanation }: { explanation: VerdictExplanat
 
         <ul className="divide-y divide-white/[0.05] rounded-lg border border-white/[0.06]">
           {contributions.map((c) => (
-            <li key={c.severity} className={cn("flex items-center gap-3 px-3 py-2", c.count === 0 && "opacity-55")}>
-              <SeverityIcon severity={c.severity} />
-              <span className="flex-1 text-sm text-foreground">
+            <li key={c.severity} className="flex items-center gap-3 px-3 py-2">
+              {/* Empty rows are dimmed through the icon and text color only, so the text keeps 4.5:1. */}
+              <span className={cn("flex", c.count === 0 && "opacity-50")}>
+                <SeverityIcon severity={c.severity} />
+              </span>
+              <span className={cn("flex-1 text-sm", c.count === 0 ? "text-muted-foreground" : "text-foreground")}>
                 {strings.severity[c.severity]}{" "}
                 <span className="text-muted-foreground">· {strings.report.indicatorCount(c.count)}</span>
               </span>
-              <span className="font-mono text-sm text-foreground tabular-nums">+{c.weight}</span>
+              <span
+                className={cn(
+                  "font-mono text-sm tabular-nums",
+                  c.count === 0 ? "text-muted-foreground" : "text-foreground",
+                )}
+              >
+                +{c.weight}
+              </span>
             </li>
           ))}
           <li className="flex items-center gap-3 bg-white/[0.02] px-3 py-2">

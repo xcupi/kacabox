@@ -14,20 +14,40 @@ Stage 1 analyzers never execute untrusted samples on the host OS. Binary dissect
 
 ## Screenshots
 
-### Stage 1 Triage Dashboard & Verdict Feed
-Upload samples or password-protected archives for immediate static scoring, MITRE ATT&CK tagging, YARA matching, and cross-sample search.
+### Stage 1 Triage Overview
+Upload samples or password-protected archives for immediate static scoring. KPIs, the verdict mix and the threat-score distribution show what the sandbox has seen at a glance.
 
-![KacaBox Dashboard](docs/screenshots/dashboard.png)
+![KacaBox overview](docs/screenshots/dashboard.png)
+
+### Sample Report: Why This Verdict
+Each report explains its score indicator by indicator, next to hashes, file details and threat-intel lookups, with tabs for IOCs, MITRE ATT&CK, relations, analyzers, strings, runs and SOC notes.
+
+![KacaBox sample report](docs/screenshots/sample-report.png)
 
 ### Deep Analyzer Inspection
 Structured extraction panels for specialized static analyzers (PE/.NET, ELF, Office/XLM, PCAP, Android APK/DEX/Firmware, browser extensions, and unpackers) with STIX 2.1 export and SOC connector push.
 
-![KacaBox Deep Analyzers](docs/screenshots/deep-analyzers.png)
+![KacaBox deep analyzers](docs/screenshots/deep-analyzers.png)
 
-### 4-Pane Live Interactive Cockpit
-Browser-embedded noVNC guest viewport streamed through an authenticated WebSocket proxy alongside a live process tree, guest CPU/RAM metrics, filtered network/file/registry tabs, and Suricata alert ticker.
+### Cross-Sample Relations Graph
+Interactive graph of the IOCs, YARA rules, extracted files and other samples linked to a report. Click a node to pivot.
 
-![KacaBox Live Interactive Cockpit](docs/screenshots/live-cockpit.png)
+![KacaBox relations graph](docs/screenshots/relations-graph.png)
+
+### Live Interactive Cockpit
+Browser-embedded noVNC guest desktop streamed through the authenticated WebSocket proxy, alongside a live process tree, guest CPU/RAM chart, per-type telemetry (detections, HTTP, connections, DNS, files, registry), the session countdown and controls. Panes are resizable, with layout presets and full keyboard access.
+
+![KacaBox live interactive cockpit](docs/screenshots/live-cockpit.png)
+
+### System Health
+Live checks of KVM/libvirt, CAPEv2, YARA, ClamAV and the OpenCTI, MISP and ELK connectors, each naming the `.env` setting to change when something needs attention.
+
+![KacaBox system health](docs/screenshots/system-health.png)
+
+### Printable Report
+A TLP-marked report for paper or PDF, with defanged IOCs, every finding and the analyst notes.
+
+![KacaBox printable report](docs/screenshots/printable-report.png)
 
 ---
 

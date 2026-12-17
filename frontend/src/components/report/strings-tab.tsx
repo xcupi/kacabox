@@ -99,7 +99,7 @@ export function StringsTab({ values }: { values: string[] }) {
                   key={s.index}
                   className="grid grid-cols-[3rem_minmax(0,1fr)] gap-3 px-3 py-0.5 hover:bg-white/[0.03]"
                 >
-                  <span className="text-right text-muted-foreground/70 tabular-nums select-none">{s.index + 1}</span>
+                  <span className="text-right text-muted-foreground tabular-nums select-none">{s.index + 1}</span>
                   <span className="break-all text-foreground/90">
                     <Highlight text={s.value} query={q} />
                   </span>

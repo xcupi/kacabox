@@ -8,6 +8,7 @@ import {
   FileSearchIcon,
   FlaskConicalIcon,
   HeartPulseIcon,
+  KeyboardIcon,
   KeyRoundIcon,
   LayoutDashboardIcon,
   LogOutIcon,
@@ -35,7 +36,10 @@ import { apiFetch, type SampleSummary } from "@/lib/api";
 import { truncateMiddle } from "@/lib/format";
 import { useRecent } from "@/lib/recent";
 import { useSession } from "@/lib/session";
+import { characterShortcutsEnabled, isTypingTarget } from "@/lib/shortcuts";
 import { requestSubmitFocus } from "@/lib/submit-queue";
+
+import { useShortcutsDialog } from "./shortcuts-dialog";
 
 interface PaletteContextValue {
   open: boolean;
@@ -50,13 +54,11 @@ export function useCommandPalette(): PaletteContextValue {
   return ctx;
 }
 
-function isTypingTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
-}
-
-/** Holds the palette's open state and the global shortcuts: ⌘K / Ctrl+K anywhere, "/" outside text fields. */
+/**
+ * Holds the palette's open state and the global shortcuts: ⌘K / Ctrl+K
+ * anywhere, "/" outside text fields (single-key, so it can be switched off in
+ * the keyboard shortcuts dialog).
+ */
 export function CommandPaletteProvider({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = React.useState(false);
 
@@ -65,7 +67,14 @@ export function CommandPaletteProvider({ children }: { children: React.ReactNode
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setOpen((o) => !o);
-      } else if (e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey && !isTypingTarget(e.target)) {
+      } else if (
+        e.key === "/" &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !isTypingTarget(e.target) &&
+        characterShortcutsEnabled()
+      ) {
         e.preventDefault();
         setOpen(true);
       }
@@ -125,6 +134,7 @@ function CommandPalette() {
   const { open, setOpen } = useCommandPalette();
   const router = useRouter();
   const { canAnalyze, isAdmin, signOut } = useSession();
+  const shortcuts = useShortcutsDialog();
   const recent = useRecent();
   const [query, setQuery] = React.useState("");
   const { results, loading } = useSampleSearch(query, open);
@@ -158,9 +168,10 @@ function CommandPalette() {
   const recentSamples = q ? [] : recent.samples.slice(0, 5);
   const recentRuns = q ? [] : recent.runs.slice(0, 3);
   const showSignOut = matches(strings.nav.signOut, q);
+  const showShortcuts = matches(strings.nav.keyboardShortcuts, q);
   const nothing =
     !loading && results.length === 0 && !hashJump && !searchAll && navItems.length === 0 &&
-    recentSamples.length === 0 && recentRuns.length === 0 && !showSignOut;
+    recentSamples.length === 0 && recentRuns.length === 0 && !showSignOut && !showShortcuts;
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -182,6 +193,9 @@ function CommandPalette() {
           className="bg-transparent [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:tracking-wide [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group]]:px-2 [&_[cmdk-input-wrapper]_svg]:size-5 [&_[cmdk-input]]:h-12 [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-2.5"
         >
           <CommandInput value={query} onValueChange={setQuery} placeholder={strings.palette.placeholder} />
+          <span className="sr-only" role="status">
+            {q.length >= 2 && !loading ? strings.palette.resultsCount(results.length) : ""}
+          </span>
           <CommandList className="max-h-[min(60vh,420px)]">
             {nothing && <CommandEmpty>{q.length < 2 ? strings.palette.searchHint : strings.palette.noResults}</CommandEmpty>}
 
@@ -278,6 +292,24 @@ function CommandPalette() {
               </>
             )}
 
+            {showShortcuts && (
+              <>
+                <CommandSeparator />
+                <CommandGroup heading={strings.palette.help}>
+                  <CommandItem
+                    value="keyboard-shortcuts"
+                    onSelect={() => {
+                      restoreFocus.current = false;
+                      run(() => shortcuts.setOpen(true));
+                    }}
+                  >
+                    <KeyboardIcon />
+                    {strings.nav.keyboardShortcuts}
+                  </CommandItem>
+                </CommandGroup>
+              </>
+            )}
+
             {showSignOut && (
               <>
                 <CommandSeparator />
@@ -293,14 +325,15 @@ function CommandPalette() {
           <div className="flex items-center justify-between gap-2 border-t border-glass-border px-3 py-2 text-[11px] text-muted-foreground">
             <span className="flex items-center gap-1.5">
               <Kbd>↑</Kbd>
-              <Kbd>↓</Kbd> to move
+              <Kbd>↓</Kbd> {strings.palette.toMove}
               <Kbd className="ml-2">
-                <CornerDownLeftIcon className="size-3" />
+                <CornerDownLeftIcon className="size-3" aria-hidden />
+                <span className="sr-only">Enter</span>
               </Kbd>{" "}
-              to open
+              {strings.palette.toOpen}
             </span>
             <span className="flex items-center gap-1.5">
-              <Kbd>Esc</Kbd> to close
+              <Kbd>Esc</Kbd> {strings.palette.toClose}
             </span>
           </div>
         </Command>

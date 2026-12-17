@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
 
@@ -9,6 +9,12 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "KacaBox — Internal SOC Malware Analysis Sandbox",
   description: "Self-hosted Hybrid Malware Analysis Sandbox for SOC & Blue Team",
+};
+
+// Dark UI: browser chrome (mobile address bar, scrollbars, form controls) matches it.
+export const viewport: Viewport = {
+  themeColor: "#0b0c0f",
+  colorScheme: "dark",
 };
 
 // Fonts come from the `geist` npm package (bundled at build time), so the UI

@@ -44,7 +44,7 @@ export function SettingsView() {
   }
 
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <PageHeader title={S.title} description={S.description} />
       <Tabs value={tab} onValueChange={onTab} className="gap-5">
         <div className="overflow-x-auto border-b border-glass-border">

@@ -48,6 +48,16 @@ interface RfbLike {
   disconnect: () => void;
 }
 
+/** noVNC draws into a <canvas> inside the screen element. */
+function screenCanvas(screen: HTMLElement | null): HTMLCanvasElement | null {
+  return screen?.querySelector("canvas") ?? null;
+}
+
+/** Ctrl+Alt+Shift (in any order) hands the keyboard back to the page, as in other web remote desktops. */
+function isReleaseChord(e: KeyboardEvent): boolean {
+  return e.ctrlKey && e.altKey && e.shiftKey && ["Control", "Alt", "Shift", "AltGraph"].includes(e.key);
+}
+
 interface VncViewportProps {
   snap: CockpitSnapshot;
   phase: SessionPhase;
@@ -71,6 +81,9 @@ export function VncViewport({ snap, phase, canAnalyze, onShowDetails, className 
 
   const wrapperRef = React.useRef<HTMLElement>(null);
   const screenRef = React.useRef<HTMLDivElement>(null);
+  const toolbarRef = React.useRef<HTMLDivElement>(null);
+  const [vmFocused, setVmFocused] = React.useState(false);
+  const [released, setReleased] = React.useState("");
   const rfbRef = React.useRef<RfbLike | null>(null);
   const [status, setStatus] = React.useState<VncStatus>("idle");
   const [attempt, setAttempt] = React.useState(0);
@@ -161,6 +174,54 @@ export function VncViewport({ snap, phase, canAnalyze, onShowDetails, className 
     if (rfbRef.current) rfbRef.current.viewOnly = viewOnly;
   }, [viewOnly, status]);
 
+  // Keyboard users reach the guest screen with Tab (noVNC leaves it out of the tab order).
+  // It is a remote desktop, so it gets role="application" and a name that explains the way out.
+  React.useEffect(() => {
+    const canvas = screenCanvas(screenRef.current);
+    if (!canvas) return;
+    const interactive = status === "connected" && !viewOnly;
+    canvas.tabIndex = interactive ? 0 : -1;
+    canvas.setAttribute("role", "application");
+    canvas.setAttribute("aria-label", S.vmScreenLabel);
+    if (!interactive && document.activeElement === canvas) canvas.blur();
+  }, [status, viewOnly]);
+
+  // While the guest has the keyboard, Ctrl+Alt+Shift moves focus back to the toolbar (WCAG 2.1.2).
+  React.useEffect(() => {
+    const wrapper = wrapperRef.current;
+    if (!wrapper) return;
+    // Keys held down in the guest (code -> key), so they can be released when focus leaves.
+    const held = new Map<string, string>();
+    function onKeyDown(e: KeyboardEvent) {
+      const canvas = screenCanvas(screenRef.current);
+      if (!canvas || document.activeElement !== canvas) return;
+      if (!isReleaseChord(e)) {
+        held.set(e.code, e.key);
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation(); // before noVNC's own listener on the canvas: the guest never sees this key
+      // Ctrl and Alt already went down in the guest; send their key-ups through noVNC so none stay stuck.
+      for (const [code, key] of held) {
+        canvas.dispatchEvent(new KeyboardEvent("keyup", { code, key, bubbles: true, cancelable: true }));
+      }
+      held.clear();
+      const target = toolbarRef.current?.querySelector<HTMLElement>("button:not(:disabled), [tabindex='0']");
+      (target ?? wrapper)?.focus();
+      setReleased(S.keyboardReleased);
+      window.setTimeout(() => setReleased(""), 3000);
+    }
+    function onKeyUp(e: KeyboardEvent) {
+      held.delete(e.code);
+    }
+    wrapper.addEventListener("keydown", onKeyDown, true);
+    wrapper.addEventListener("keyup", onKeyUp, true);
+    return () => {
+      wrapper.removeEventListener("keydown", onKeyDown, true);
+      wrapper.removeEventListener("keyup", onKeyUp, true);
+    };
+  }, []);
+
   React.useEffect(() => {
     const onChange = () => setFullscreen(document.fullscreenElement === wrapperRef.current);
     document.addEventListener("fullscreenchange", onChange);
@@ -218,20 +279,34 @@ export function VncViewport({ snap, phase, canAnalyze, onShowDetails, className 
       )}
     >
       <header className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-glass-border px-3 py-1.5">
-        <div className="flex min-w-0 items-center gap-3">
-          <h2 className="flex items-center gap-2 text-sm font-semibold">
+        {/* basis-60: the toolbar only wraps below when this side gets under 15rem, so the hint truncates instead. */}
+        <div className="flex min-w-0 flex-1 basis-60 items-center gap-3">
+          <h2 className="flex shrink-0 items-center gap-2 text-sm font-semibold whitespace-nowrap">
             <MonitorIcon className="size-4 text-muted-foreground" aria-hidden /> {S.desktop}
           </h2>
           {active && statusDot}
-          {active && (
-            <span className="hidden truncate font-mono text-xs text-muted-foreground sm:inline">
-              {desktopName ?? (run.vnc_port ? `VNC :${run.vnc_port}` : "")}
-            </span>
-          )}
+          {active &&
+            (connected && vmFocused && !viewOnly ? (
+              // Shown in the header, not over the guest screen, so the guest taskbar stays visible.
+              <span
+                className="flex min-w-0 items-center gap-1.5 text-xs text-primary"
+                title={S.keyboardHintFull}
+                data-testid="vnc-keyboard-hint"
+              >
+                <KeyboardIcon className="size-3.5 shrink-0" aria-hidden />
+                <span className="truncate">
+                  {S.keyboardInVm} <span className="text-muted-foreground">· {S.keyboardRelease}</span>
+                </span>
+              </span>
+            ) : (
+              <span className="hidden truncate font-mono text-xs text-muted-foreground sm:inline">
+                {desktopName ?? (run.vnc_port ? `VNC :${run.vnc_port}` : "")}
+              </span>
+            ))}
         </div>
 
         {active && (
-          <div className="flex items-center gap-1">
+          <div ref={toolbarRef} className="flex items-center gap-1">
             <Tooltip>
               <TooltipTrigger asChild>
                 <span
@@ -292,11 +367,25 @@ export function VncViewport({ snap, phase, canAnalyze, onShowDetails, className 
           </div>
         )}
       </header>
+      <span className="sr-only" aria-live="polite">
+        {released}
+      </span>
 
       <div className="relative min-h-0 flex-1 bg-black/55">
         {active ? (
           <>
-            <div ref={screenRef} className="absolute inset-0 [&_canvas]:outline-none" data-testid="vnc-screen" />
+            <div
+              ref={screenRef}
+              className={cn(
+                "absolute inset-0 [&_canvas]:outline-none",
+                vmFocused && "ring-2 ring-primary/80 ring-inset",
+              )}
+              data-testid="vnc-screen"
+              data-vnc-screen
+              onFocus={(e) => setVmFocused(e.target instanceof HTMLCanvasElement)}
+              onBlur={() => setVmFocused(false)}
+            />
+
             {!connected && (
               <Overlay>
                 {status === "connecting" || status === "idle" ? (

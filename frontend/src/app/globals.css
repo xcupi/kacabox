@@ -43,6 +43,7 @@
   --color-destructive: var(--destructive);
   --color-border: var(--border);
   --color-input: var(--input);
+  --color-field: var(--field);
   --color-ring: var(--ring);
 
   --color-glass: var(--glass);
@@ -94,12 +95,19 @@
   --accent-foreground: oklch(0.965 0.003 264);
   --border: oklch(1 0 0 / 9%);
   --input: oklch(1 0 0 / 12%);
+  /*
+   * Outline of form fields (inputs, selects, checkboxes, radios, switch
+   * tracks). WCAG 1.4.11 needs >= 3:1 against the surface: white at 38%
+   * gives 3.4-3.6:1 on every glass, popover and muted surface.
+   */
+  --field: oklch(1 0 0 / 38%);
 
   /* Brand accent: KacaBox cyan */
   --primary: oklch(0.8 0.125 208);
   --primary-foreground: oklch(0.2 0.03 225);
-  --ring: oklch(0.75 0.12 208);
-  --destructive: oklch(0.64 0.2 20);
+  /* Same as the accent so the 50% focus halo still reaches 3:1 on every surface. */
+  --ring: oklch(0.8 0.125 208);
+  --destructive: oklch(0.68 0.2 20);
 
   /* Frosted-glass layers */
   --glass: oklch(0.19 0.007 264 / 72%);
@@ -139,7 +147,7 @@
   --sidebar-accent: oklch(0.25 0.009 264);
   --sidebar-accent-foreground: oklch(0.965 0.003 264);
   --sidebar-border: oklch(1 0 0 / 8%);
-  --sidebar-ring: oklch(0.75 0.12 208);
+  --sidebar-ring: oklch(0.8 0.125 208);
 }
 
 @layer base {
@@ -149,8 +157,28 @@
     scrollbar-color: oklch(1 0 0 / 14%) transparent;
   }
 
+  /*
+   * Keyboard focus is never hidden under the sticky top bar (WCAG 2.4.11):
+   * scrolling a focused element into view leaves room for the 3.5rem bar.
+   */
+  html {
+    scroll-padding-top: 4.5rem;
+    scroll-padding-bottom: 1rem;
+  }
+
   body {
     @apply bg-background text-foreground;
+  }
+
+  /*
+   * Default focus ring for anything focusable that has no focus style of its
+   * own (e.g. scroll regions Chrome makes focusable). Components that set
+   * `outline-none` plus a ring utility keep their own look: utilities win
+   * over this base layer.
+   */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
   }
 
   ::selection {
@@ -253,4 +281,164 @@
 }
 .kb-row-new {
   animation: kb-row-arrive 1.8s ease-out;
+}
+
+/*
+ * Windows contrast themes (forced colors). Focus rings drawn with box-shadow
+ * and states shown only by a background disappear there, so they get system
+ * colors instead.
+ */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px !important;
+  }
+  /* Tailwind's outline-hidden draws a transparent outline that turns visible here; keep it for focus only. */
+  .outline-hidden:not(:focus-visible, a[aria-current="page"], [aria-selected="true"], [data-state="on"]) {
+    outline-style: none !important;
+  }
+  .glass,
+  .glass-strong {
+    border: 1px solid CanvasText;
+  }
+  [role="tab"][aria-selected="true"],
+  a[aria-current="page"],
+  [role="option"][aria-selected="true"],
+  [role="treeitem"][aria-selected="true"],
+  [data-slot="toggle"][data-state="on"],
+  [data-slot="toggle-group-item"][data-state="on"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  [data-slot="switch"],
+  [data-slot="checkbox"],
+  [data-slot="radio-group-item"] {
+    border: 1px solid ButtonText;
+  }
+  [data-slot="switch-thumb"] {
+    forced-color-adjust: none;
+    background: ButtonText;
+  }
+  [data-slot="switch"][data-state="checked"] {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+  [data-slot="switch"][data-state="checked"] [data-slot="switch-thumb"] {
+    background: HighlightText;
+  }
+  [data-slot="progress-indicator"],
+  [data-slot="slider-range"] {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+}
+
+/*
+ * Paper palette: white surfaces and dark ink, used by the printable report on
+ * screen (.kb-paper) and by every page when printed. Severity and accent
+ * colors are darker here so they keep >= 4.5:1 on white.
+ */
+:root {
+  --paper-background: #ffffff;
+  --paper-foreground: #15171c;
+  --paper-muted: #f2f3f5;
+  --paper-muted-foreground: #4a4f58;
+  --paper-border: #d5d8de;
+  --paper-field: #8b9099;
+  --paper-primary: #0a6573;
+  --paper-malicious: #b0201c;
+  --paper-suspicious: #855200;
+  --paper-clean: #1a6638;
+  --paper-info: #1c5aa6;
+  --paper-unknown: #565c68;
+}
+
+.kb-paper {
+  --background: var(--paper-background);
+  --foreground: var(--paper-foreground);
+  --card: var(--paper-background);
+  --card-foreground: var(--paper-foreground);
+  --popover: var(--paper-background);
+  --popover-foreground: var(--paper-foreground);
+  --muted: var(--paper-muted);
+  --muted-foreground: var(--paper-muted-foreground);
+  --secondary: var(--paper-muted);
+  --accent: var(--paper-muted);
+  --border: var(--paper-border);
+  --input: var(--paper-border);
+  --field: var(--paper-field);
+  --primary: var(--paper-primary);
+  --primary-foreground: #ffffff;
+  --ring: var(--paper-primary);
+  --glass: var(--paper-background);
+  --glass-strong: var(--paper-background);
+  --glass-border: var(--paper-border);
+  --glass-highlight: transparent;
+  --sev-malicious: var(--paper-malicious);
+  --sev-suspicious: var(--paper-suspicious);
+  --sev-clean: var(--paper-clean);
+  --sev-info: var(--paper-info);
+  --sev-unknown: var(--paper-unknown);
+  color-scheme: light;
+  background-color: var(--background);
+  color: var(--foreground);
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 16mm 14mm 18mm;
+  }
+
+  :root {
+    --background: var(--paper-background);
+    --foreground: var(--paper-foreground);
+    --card: var(--paper-background);
+    --card-foreground: var(--paper-foreground);
+    --popover: var(--paper-background);
+    --popover-foreground: var(--paper-foreground);
+    --muted: var(--paper-muted);
+    --muted-foreground: var(--paper-muted-foreground);
+    --secondary: var(--paper-muted);
+    --accent: var(--paper-muted);
+    --border: var(--paper-border);
+    --input: var(--paper-border);
+    --field: var(--paper-field);
+    --primary: var(--paper-primary);
+    --primary-foreground: #ffffff;
+    --glass: var(--paper-background);
+    --glass-strong: var(--paper-background);
+    --glass-border: var(--paper-border);
+    --glass-highlight: transparent;
+    --sev-malicious: var(--paper-malicious);
+    --sev-suspicious: var(--paper-suspicious);
+    --sev-clean: var(--paper-clean);
+    --sev-info: var(--paper-info);
+    --sev-unknown: var(--paper-unknown);
+    color-scheme: light;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+  }
+  .kb-backdrop {
+    background: none !important;
+  }
+  .glass,
+  .glass-strong {
+    background-color: var(--card) !important;
+    backdrop-filter: none !important;
+    box-shadow: none !important;
+  }
+  [data-slot="sidebar"],
+  [data-slot="sidebar-gap"],
+  [data-slot="sidebar-rail"],
+  [data-sonner-toaster] {
+    display: none !important;
+  }
 }

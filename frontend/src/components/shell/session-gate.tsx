@@ -61,7 +61,7 @@ export function ReadOnlyNotice() {
   const { status, role } = useSession();
   if (status !== "authenticated" || role !== "readonly") return null;
   return (
-    <div className="border-b border-info/20 bg-info/[0.07] px-4 py-2 text-xs text-info sm:px-6" role="note">
+    <div className="border-b border-info/20 bg-info/[0.07] px-4 py-2 text-xs text-info sm:px-6 print:hidden" role="note">
       <span className="mx-auto flex max-w-7xl items-center gap-2">
         <EyeIcon className="size-3.5 shrink-0" aria-hidden />
         {strings.session.readOnlyNotice}

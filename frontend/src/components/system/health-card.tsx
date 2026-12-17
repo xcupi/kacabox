@@ -126,7 +126,7 @@ export function HealthCard({ item, actions, children }: HealthCardProps) {
           <summary className="cursor-pointer px-2.5 py-1.5 text-xs text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
             {S.errorDetails}
           </summary>
-          <pre className="max-h-40 overflow-auto border-t border-glass-border px-2.5 py-2 font-mono text-xs break-all whitespace-pre-wrap text-malicious/90">
+          <pre className="max-h-40 overflow-auto border-t border-glass-border px-2.5 py-2 font-mono text-xs break-all whitespace-pre-wrap text-malicious">
             {item.detail}
           </pre>
         </details>

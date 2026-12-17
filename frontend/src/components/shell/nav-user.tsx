@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronsUpDownIcon, KeyRoundIcon, LogOutIcon, SettingsIcon, ShieldCheckIcon } from "lucide-react";
+import { ChevronsUpDownIcon, KeyboardIcon, KeyRoundIcon, LogOutIcon, SettingsIcon, ShieldCheckIcon } from "lucide-react";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -18,6 +18,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { strings } from "@/content/strings";
 import { useSession, type Role } from "@/lib/session";
 import { cn } from "@/lib/utils";
+
+import { useShortcutsDialog } from "./shortcuts-dialog";
 
 const ROLE_STYLE: Record<Role, string> = {
   admin: "border-primary/35 bg-primary/10 text-primary",
@@ -51,6 +53,7 @@ export function RoleBadge({ role, className }: { role: Role; className?: string 
 export function NavUser() {
   const { user, role, status, signOut } = useSession();
   const { isMobile } = useSidebar();
+  const shortcuts = useShortcutsDialog();
 
   if (status !== "authenticated" || !user || !role) {
     return (
@@ -86,7 +89,7 @@ export function NavUser() {
                 <span className="truncate font-medium">{displayName}</span>
                 <span className="truncate text-xs text-muted-foreground">{strings.roles[role]}</span>
               </div>
-              <ChevronsUpDownIcon className="ml-auto size-4 text-muted-foreground" />
+              <ChevronsUpDownIcon className="ml-auto size-4 text-muted-foreground" aria-hidden />
             </SidebarMenuButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent
@@ -124,6 +127,13 @@ export function NavUser() {
                   <KeyRoundIcon />
                   {strings.nav.apiKeys}
                 </Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => shortcuts.setOpen(true)}>
+                <KeyboardIcon />
+                {strings.nav.keyboardShortcuts}
+                <span className="ml-auto font-mono text-xs text-muted-foreground" aria-hidden>
+                  ?
+                </span>
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />

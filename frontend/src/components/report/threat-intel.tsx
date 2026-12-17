@@ -9,7 +9,7 @@ function text(value: unknown): string | null {
   return typeof value === "object" ? JSON.stringify(value) : String(value);
 }
 
-function describeMatch(match: Record<string, unknown>): { title: string; detail: string | null } {
+export function describeMatch(match: Record<string, unknown>): { title: string; detail: string | null } {
   // OpenCTI observable
   if ("observable_value" in match || "entity_type" in match) {
     const labels = Array.isArray(match.objectLabel)

@@ -86,7 +86,7 @@ function IndicatorItem({ indicator, onTechnique }: { indicator: Indicator; onTec
       <Collapsible>
         <div className="p-3">
           <div className="flex items-baseline justify-between gap-3">
-            <h4 className="text-sm font-medium text-foreground">{indicator.title}</h4>
+            <h4 className="min-w-0 text-sm font-medium break-words text-foreground">{indicator.title}</h4>
             <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
               +{indicator.score_weight}
             </span>

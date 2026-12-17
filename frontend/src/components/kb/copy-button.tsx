@@ -30,7 +30,7 @@ export function CopyButton({ value, label = strings.actions.copy, size = "icon-x
   async function onCopy() {
     const ok = await copyToClipboard(value);
     if (!ok) {
-      toast.error("Copy failed — select the text and copy it manually.");
+      toast.error(strings.actions.copyFailed);
       return;
     }
     setCopied(true);
@@ -47,9 +47,13 @@ export function CopyButton({ value, label = strings.actions.copy, size = "icon-x
           size={size}
           onClick={onCopy}
           aria-label={copied ? strings.actions.copied : label}
-          className={cn("text-muted-foreground hover:text-foreground", className)}
+          className={cn("relative text-muted-foreground hover:text-foreground", className)}
         >
-          {copied ? <CheckIcon className="text-clean" /> : <CopyIcon />}
+          {copied ? <CheckIcon className="text-clean" aria-hidden /> : <CopyIcon aria-hidden />}
+          {/* Announced by screen readers; the label change alone is not read out reliably. */}
+          <span className="sr-only" aria-live="polite">
+            {copied ? strings.actions.copied : ""}
+          </span>
         </Button>
       </TooltipTrigger>
       <TooltipContent>{copied ? strings.actions.copied : label}</TooltipContent>

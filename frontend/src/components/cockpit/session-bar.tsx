@@ -9,6 +9,7 @@ import {
   FileTextIcon,
   GlobeIcon,
   InfoIcon,
+  LayoutPanelLeftIcon,
   RefreshCwIcon,
   RotateCcwIcon,
   SquareIcon,
@@ -35,6 +36,9 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
@@ -49,6 +53,7 @@ import { OS_PROFILES, RUN_NETWORKS } from "@/lib/report";
 import { cn } from "@/lib/utils";
 
 import { formatCountdown, formatExtend } from "./format";
+import { LAYOUT_ORDER, LAYOUT_PRESETS, type LayoutPreset } from "./layout";
 import type { CockpitSnapshot, SessionPhase } from "./types";
 import { secondsLeft, useNow, type LinkState } from "./use-cockpit";
 
@@ -62,10 +67,12 @@ interface SessionBarProps {
   canAnalyze: boolean;
   onChanged: () => void;
   onOpenDetails: () => void;
+  /** Desktop layout only: apply a pane size preset (single-click alternative to dragging). */
+  onLayout?: (preset: LayoutPreset) => void;
 }
 
 /** Sample identity, run facts, live state, countdown and session controls. */
-export function SessionBar({ snap, phase, link, canAnalyze, onChanged, onOpenDetails }: SessionBarProps) {
+export function SessionBar({ snap, phase, link, canAnalyze, onChanged, onOpenDetails, onLayout }: SessionBarProps) {
   const { run } = snap;
   const { health } = usePublicHealth();
   const [busy, setBusy] = React.useState<string | null>(null);
@@ -228,6 +235,23 @@ export function SessionBar({ snap, phase, link, canAnalyze, onChanged, onOpenDet
                 <DropdownMenuItem onSelect={() => void syncCape()}>
                   <RefreshCwIcon /> {S.syncCape}
                 </DropdownMenuItem>
+              )}
+              {onLayout && (
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger>
+                    <LayoutPanelLeftIcon /> {S.layout}
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent className="w-60">
+                    <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+                      {S.layoutHint}
+                    </DropdownMenuLabel>
+                    {LAYOUT_ORDER.map((key) => (
+                      <DropdownMenuItem key={key} onSelect={() => onLayout(key)}>
+                        {LAYOUT_PRESETS[key].label}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
               )}
               <DropdownMenuSeparator />
               <DropdownMenuItem asChild>

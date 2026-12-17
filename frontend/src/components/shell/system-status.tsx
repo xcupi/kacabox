@@ -38,7 +38,13 @@ export function SystemStatus() {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="sm" className="gap-2 px-2.5" aria-label={`${strings.shell.systemStatus}: ${apiLabel}`}>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="gap-2 px-2.5"
+          // Starts with the visible egress label so speech users can say what they see (WCAG 2.5.3).
+          aria-label={health ? `${egress.short}, ${strings.shell.systemStatus}: ${apiLabel}` : `${strings.shell.systemStatus}: ${apiLabel}`}
+        >
           <StatusDot status={apiState} pulse={false} />
           {health && (
             <span className="flex items-center gap-1.5 text-xs">
@@ -48,9 +54,11 @@ export function SystemStatus() {
           )}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 p-0">
+      <PopoverContent align="end" className="w-80 p-0" aria-labelledby="system-status-title">
         <div className="flex items-center justify-between border-b border-glass-border px-4 py-3">
-          <span className="text-sm font-semibold">{strings.shell.systemStatus}</span>
+          <span id="system-status-title" className="text-sm font-semibold">
+            {strings.shell.systemStatus}
+          </span>
           <StatusDot status={apiState} label={apiLabel} pulse={false} />
         </div>
 

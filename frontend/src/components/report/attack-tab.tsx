@@ -101,18 +101,18 @@ export function AttackTab({ entries, focus }: AttackTabProps) {
                         "flex items-center justify-between gap-2 rounded-md border px-2 py-1.5 text-xs",
                         count > 0
                           ? "border-primary/30 bg-primary/[0.08] text-foreground"
-                          : "border-white/[0.06] text-muted-foreground/70",
+                          : "border-white/[0.06] text-muted-foreground",
                       )}
                     >
                       <span className="truncate">{tactic.name}</span>
-                      <span className={cn("font-mono tabular-nums", count === 0 && "opacity-60")}>{count}</span>
+                      <span className="font-mono tabular-nums">{count}</span>
                     </li>
                   );
                 })}
               </ol>
             </div>
 
-            <div className="-mx-5 overflow-x-auto px-5 pb-1">
+            <div className="relative -mx-5 overflow-x-auto px-5 pb-1">
               <div className="grid auto-cols-[minmax(14rem,1fr)] grid-flow-col gap-3">
                 {columns.map((column) => (
                   <section key={column.key} aria-labelledby={`tactic-${column.key}`} className="min-w-0">

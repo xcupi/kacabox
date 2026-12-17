@@ -47,8 +47,8 @@ export function ApiKeysTab() {
   }, [load]);
 
   return (
-    <Panel className="gap-0 overflow-hidden" aria-labelledby="keys-title">
-      <header className="flex flex-col gap-3 border-b border-glass-border p-5 sm:flex-row sm:items-start sm:justify-between">
+    <Panel className="@container/keys gap-0 overflow-hidden" aria-labelledby="keys-title">
+      <header className="flex flex-col gap-3 border-b border-glass-border p-5 @lg/keys:flex-row @lg/keys:items-start @lg/keys:justify-between">
         <div className="grid gap-1">
           <h2 id="keys-title" className="text-base font-semibold">
             {S.apiKeys}
@@ -91,7 +91,7 @@ export function ApiKeysTab() {
         </Empty>
       ) : (
         <>
-          <div className="hidden overflow-x-auto md:block">
+          <div className="hidden overflow-x-auto @2xl/keys:block">
             <table className="w-full text-sm" data-testid="api-keys-table">
               <thead className="text-left text-xs text-muted-foreground">
                 <tr className="border-b border-glass-border">
@@ -133,7 +133,7 @@ export function ApiKeysTab() {
               </tbody>
             </table>
           </div>
-          <ul className="grid divide-y divide-glass-border md:hidden">
+          <ul className="grid divide-y divide-glass-border @2xl/keys:hidden">
             {keys.map((k) => (
               <li key={k.id} className="grid gap-1 px-5 py-3 text-sm">
                 <div className="flex items-center justify-between gap-3">

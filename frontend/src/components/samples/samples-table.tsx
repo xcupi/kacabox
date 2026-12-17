@@ -180,7 +180,7 @@ export function SamplesTable({ rows, sort, onSortChange, busy = false }: Samples
                       <Link
                         href={`/sample/${s.sha256}`}
                         title={s.filename}
-                        className="block truncate rounded-sm font-medium text-foreground outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring/60"
+                        className="block truncate rounded-sm py-0.5 font-medium text-foreground outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring/60"
                       >
                         {s.filename}
                       </Link>
@@ -188,7 +188,7 @@ export function SamplesTable({ rows, sort, onSortChange, busy = false }: Samples
                         <span className="truncate font-mono text-[11px] text-muted-foreground" title={s.sha256}>
                           {truncateMiddle(s.sha256, 12, 12)}
                         </span>
-                        <CopyButton value={s.sha256} label="Copy SHA-256" className="-my-1 size-5 shrink-0" />
+                        <CopyButton value={s.sha256} label={strings.actions.copySha256} className="shrink-0" />
                       </span>
                     </TableCell>
                     <TableCell className="hidden max-w-56 px-3 2xl:table-cell">

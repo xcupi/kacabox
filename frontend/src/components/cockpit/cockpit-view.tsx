@@ -16,6 +16,7 @@ import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
 import { formatExtend } from "./format";
+import { LAYOUT_PRESETS, type LayoutPreset } from "./layout";
 import { ProcessDetails, ProcessTree } from "./process-tree";
 import { ResourceChart } from "./resource-chart";
 import { RunDetailsSheet } from "./run-details";
@@ -96,6 +97,18 @@ export function CockpitView({ runId }: { runId: string }) {
   const { snap, error, reloading, link, refresh } = useCockpit(runId, onlyImportant, onEvent);
   const now = useDeadlineNow(snap?.run);
   const isDesktop = useMediaQuery("(min-width: 1024px)");
+  const mainGroup = ResizablePrimitive.useGroupRef();
+  const leftGroup = ResizablePrimitive.useGroupRef();
+
+  const applyLayout = React.useCallback(
+    (preset: LayoutPreset) => {
+      const p = LAYOUT_PRESETS[preset];
+      mainGroup.current?.setLayout({ ...p.main });
+      leftGroup.current?.setLayout({ ...p.left });
+      toast.success(S.layoutApplied(p.label));
+    },
+    [mainGroup, leftGroup],
+  );
 
   const filename = snap?.sample_filename;
   React.useEffect(() => {
@@ -188,7 +201,8 @@ export function CockpitView({ runId }: { runId: string }) {
       phase={phase}
       canAnalyze={canAnalyze}
       onShowDetails={() => setDetailsOpen(true)}
-      className={isDesktop ? "h-full" : "aspect-[16/10] min-h-56"}
+      // Phones: a fixed height (an aspect ratio plus a minimum height would force the pane wider than the screen).
+      className={isDesktop ? "h-full" : "h-64 sm:aspect-[16/10] sm:h-auto sm:min-h-56"}
     />
   );
   const telemetry = (
@@ -238,10 +252,17 @@ export function CockpitView({ runId }: { runId: string }) {
         canAnalyze={canAnalyze}
         onChanged={refresh}
         onOpenDetails={() => setDetailsOpen(true)}
+        onLayout={isDesktop ? applyLayout : undefined}
       />
 
       {isDesktop ? (
-        <DesktopLayout viewport={viewport} telemetry={telemetry} side={side} />
+        <DesktopLayout
+          viewport={viewport}
+          telemetry={telemetry}
+          side={side}
+          mainGroup={mainGroup}
+          leftGroup={leftGroup}
+        />
       ) : (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
           {viewport}
@@ -283,44 +304,56 @@ function SideColumn({
   );
 }
 
+// Dividers stay 12px wide visually; pointers hit them within 24px (WCAG 2.5.8), 37px on touch screens.
+const HIT_AREA = { coarse: 37, fine: 24 };
+
 /** Desktop: desktop + telemetry on the left (stacked), resources and processes on the right; all panes resizable. */
 function DesktopLayout({
   viewport,
   telemetry,
   side,
+  mainGroup,
+  leftGroup,
 }: {
   viewport: React.ReactNode;
   telemetry: React.ReactNode;
   side: React.ReactNode;
+  mainGroup: React.Ref<ResizablePrimitive.GroupImperativeHandle | null>;
+  leftGroup: React.Ref<ResizablePrimitive.GroupImperativeHandle | null>;
 }) {
   const outer = ResizablePrimitive.useDefaultLayout({ id: "kb-cockpit-main", storage: layoutStorage });
   const left = ResizablePrimitive.useDefaultLayout({ id: "kb-cockpit-left", storage: layoutStorage });
+  const preset = LAYOUT_PRESETS.default;
   return (
     <div className="h-[calc(100svh-15.5rem)] min-h-[36rem]">
       <ResizablePanelGroup
         orientation="horizontal"
         id="kb-cockpit-main"
+        groupRef={mainGroup}
+        resizeTargetMinimumSize={HIT_AREA}
         defaultLayout={outer.defaultLayout}
         onLayoutChanged={outer.onLayoutChanged}
       >
-        <ResizablePanel id="work" defaultSize="66" minSize="40">
+        <ResizablePanel id="work" defaultSize={String(preset.main.work)} minSize="40">
           <ResizablePanelGroup
             orientation="vertical"
             id="kb-cockpit-left"
+            groupRef={leftGroup}
+            resizeTargetMinimumSize={HIT_AREA}
             defaultLayout={left.defaultLayout}
             onLayoutChanged={left.onLayoutChanged}
           >
-            <ResizablePanel id="desktop" defaultSize="58" minSize="22">
+            <ResizablePanel id="desktop" defaultSize={String(preset.left.desktop)} minSize="22">
               {viewport}
             </ResizablePanel>
-            <Handle direction="vertical" />
-            <ResizablePanel id="telemetry" defaultSize="42" minSize="20">
+            <Handle direction="vertical" label={S.resizeDesktop} />
+            <ResizablePanel id="telemetry" defaultSize={String(preset.left.telemetry)} minSize="20">
               {telemetry}
             </ResizablePanel>
           </ResizablePanelGroup>
         </ResizablePanel>
-        <Handle direction="horizontal" />
-        <ResizablePanel id="side" defaultSize="34" minSize="22" maxSize="50">
+        <Handle direction="horizontal" label={S.resizeSide} />
+        <ResizablePanel id="side" defaultSize={String(preset.main.side)} minSize="22" maxSize="50">
           {side}
         </ResizablePanel>
       </ResizablePanelGroup>
@@ -328,12 +361,13 @@ function DesktopLayout({
   );
 }
 
-/** Gap between panes with a small grip; drag it or focus it and use the arrow keys. */
-function Handle({ direction }: { direction: "horizontal" | "vertical" }) {
+/** Gap between panes with a small grip; drag it, focus it and use the arrow keys, or pick a preset in More actions. */
+function Handle({ direction, label }: { direction: "horizontal" | "vertical"; label: string }) {
   return (
     <ResizablePrimitive.Separator
+      aria-label={label}
       className={cn(
-        "group/handle relative flex shrink-0 items-center justify-center outline-none",
+        "group/handle relative flex shrink-0 items-center justify-center rounded-md outline-none focus-visible:bg-primary/15",
         direction === "horizontal" ? "w-3" : "h-3",
       )}
     >

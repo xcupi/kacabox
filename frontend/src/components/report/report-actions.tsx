@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import {
   ChevronDownIcon,
   ClipboardCopyIcon,
@@ -8,6 +9,7 @@ import {
   DownloadIcon,
   FileJsonIcon,
   PlayIcon,
+  PrinterIcon,
   SendIcon,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -142,6 +144,15 @@ export function ReportActions({ data, explanation, onChanged }: ReportActionsPro
           </DropdownMenuSub>
           <DropdownMenuItem onSelect={() => void copySummary()}>
             <ClipboardCopyIcon /> {strings.report.copySummary}
+          </DropdownMenuItem>
+          <DropdownMenuItem asChild>
+            <Link href={`/sample/${sha}/print`}>
+              <PrinterIcon />
+              <span className="grid">
+                {strings.print.action}
+                <span className="text-xs text-muted-foreground">{strings.print.actionHint}</span>
+              </span>
+            </Link>
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
