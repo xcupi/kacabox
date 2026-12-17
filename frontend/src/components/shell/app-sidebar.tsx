@@ -3,7 +3,14 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ActivityIcon, FlaskConicalIcon, LayoutDashboardIcon, UploadCloudIcon } from "lucide-react";
+import {
+  ActivityIcon,
+  FlaskConicalIcon,
+  HeartPulseIcon,
+  LayoutDashboardIcon,
+  SettingsIcon,
+  UploadCloudIcon,
+} from "lucide-react";
 
 import { BrandMark, VerdictDot } from "@/components/kb";
 import {
@@ -40,6 +47,8 @@ const NAV_ITEMS = [
     // A sample report is part of the Samples section.
     match: (p: string) => p === "/samples" || p.startsWith("/sample/"),
   },
+  { href: "/system", label: strings.nav.systemHealth, icon: HeartPulseIcon, match: (p: string) => p === "/system" },
+  { href: "/settings", label: strings.nav.settings, icon: SettingsIcon, match: (p: string) => p === "/settings" },
 ] as const;
 
 export function AppSidebar() {

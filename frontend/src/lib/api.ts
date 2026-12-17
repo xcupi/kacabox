@@ -269,3 +269,70 @@ export interface PublicHealth {
   integrations: { opencti: boolean; misp: boolean; elk: boolean };
   stats: { total_samples: number; malicious_samples: number; queued_detonations: number };
 }
+
+/** One connector probe in GET /api/v1/integrations/health (OpenCTI, MISP, ELK, CAPEv2). */
+export interface ConnectorHealth {
+  enabled: boolean;
+  /** Missing when the connector is enabled but has no URL configured. */
+  ok?: boolean;
+  http_status?: number;
+  error?: string;
+}
+
+export interface KvmHealth {
+  enabled: boolean;
+  dry_run: boolean;
+  libvirt_uri: string;
+  ready_for_live_kvm: boolean;
+  dev_kvm_exists: boolean;
+  dev_kvm_accessible: boolean;
+  libvirt_socket_accessible: boolean;
+  virsh: string | null;
+  qemu_x86_64: string | null;
+  ffmpeg: string | null;
+}
+
+export interface ClamavHealth {
+  enabled: boolean;
+  ok: boolean;
+  status: string;
+}
+
+/** yara_manager.stats(), also returned by POST /api/v1/integrations/reload-yara. */
+export interface YaraStats {
+  engine: string;
+  rules_dir: string;
+  rule_file_count: number;
+  rule_files: string[];
+  compile_errors: string[];
+  last_loaded_at: string | null;
+}
+
+/** GET /api/v1/integrations/health (live probes, up to 5 s per connector). */
+export interface IntegrationsHealth {
+  opencti?: ConnectorHealth;
+  misp?: ConnectorHealth;
+  elk?: ConnectorHealth;
+  cape?: ConnectorHealth;
+  kvm?: KvmHealth;
+  clamav?: ClamavHealth;
+  yara?: YaraStats;
+}
+
+/** GET /api/v1/auth/api-keys (the caller's own keys). */
+export interface ApiKeyInfo {
+  id: string;
+  name: string;
+  key_prefix: string;
+  is_active: boolean;
+  created_at: string;
+  last_used_at: string | null;
+}
+
+/** POST /api/v1/auth/api-keys: the plaintext key is returned only here. */
+export interface ApiKeyCreated {
+  id: string;
+  name: string;
+  key_prefix: string;
+  api_key: string;
+}

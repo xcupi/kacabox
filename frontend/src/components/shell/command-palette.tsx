@@ -7,10 +7,14 @@ import {
   CornerDownLeftIcon,
   FileSearchIcon,
   FlaskConicalIcon,
+  HeartPulseIcon,
+  KeyRoundIcon,
   LayoutDashboardIcon,
   LogOutIcon,
   SearchIcon,
+  SettingsIcon,
   UploadCloudIcon,
+  UserPlusIcon,
 } from "lucide-react";
 
 import { VerdictDot } from "@/components/kb";
@@ -120,7 +124,7 @@ function matches(label: string, query: string): boolean {
 function CommandPalette() {
   const { open, setOpen } = useCommandPalette();
   const router = useRouter();
-  const { canAnalyze, signOut } = useSession();
+  const { canAnalyze, isAdmin, signOut } = useSession();
   const recent = useRecent();
   const [query, setQuery] = React.useState("");
   const { results, loading } = useSampleSearch(query, open);
@@ -143,6 +147,10 @@ function CommandPalette() {
     { id: "overview", label: strings.nav.overview, icon: LayoutDashboardIcon, href: "/", show: true },
     { id: "samples", label: strings.nav.samples, icon: FlaskConicalIcon, href: "/samples", show: true },
     { id: "submit", label: strings.nav.submitSample, icon: UploadCloudIcon, href: "/#submit", show: canAnalyze },
+    { id: "system", label: strings.nav.systemHealth, icon: HeartPulseIcon, href: "/system", show: true },
+    { id: "settings", label: strings.nav.settings, icon: SettingsIcon, href: "/settings", show: true },
+    { id: "api-keys", label: strings.nav.apiKeys, icon: KeyRoundIcon, href: "/settings?tab=api-keys", show: true },
+    { id: "create-user", label: strings.nav.createUser, icon: UserPlusIcon, href: "/settings?tab=users", show: isAdmin },
   ].filter((item) => item.show && matches(item.label, q));
   // Shown once results are in, so Enter still opens the top result (cmdk selects the first item).
   const searchAll = q.length >= 2 && !SHA256.test(q) && !loading;

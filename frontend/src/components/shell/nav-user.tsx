@@ -1,6 +1,7 @@
 "use client";
 
-import { ChevronsUpDownIcon, LogOutIcon, ShieldCheckIcon } from "lucide-react";
+import Link from "next/link";
+import { ChevronsUpDownIcon, KeyRoundIcon, LogOutIcon, SettingsIcon, ShieldCheckIcon } from "lucide-react";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -24,7 +25,7 @@ const ROLE_STYLE: Record<Role, string> = {
   readonly: "border-unknown/35 bg-unknown/10 text-unknown",
 };
 
-function initialsOf(name: string, email: string): string {
+export function initialsOf(name: string, email: string): string {
   const source = name.trim() || email.split("@")[0];
   const parts = source.split(/[\s._-]+/).filter(Boolean);
   const letters = parts.length > 1 ? `${parts[0][0]}${parts[1][0]}` : source.slice(0, 2);
@@ -110,6 +111,21 @@ export function NavUser() {
                 <RoleBadge role={role} />
               </div>
             </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuItem asChild>
+                <Link href="/settings">
+                  <SettingsIcon />
+                  {strings.nav.settings}
+                </Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <Link href="/settings?tab=api-keys">
+                  <KeyRoundIcon />
+                  {strings.nav.apiKeys}
+                </Link>
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               <DropdownMenuItem onSelect={signOut}>

@@ -28,6 +28,8 @@ function buildCrumbs(pathname: string, recent: RecentState): Crumb[] {
   const segments = pathname.split("/").filter(Boolean);
 
   if (segments[0] === "samples") return [{ label: strings.nav.samples }];
+  if (segments[0] === "system") return [{ label: strings.nav.systemHealth }];
+  if (segments[0] === "settings") return [{ label: strings.nav.settings }];
 
   if (segments[0] === "sample" && segments[1]) {
     const sha = decodeURIComponent(segments[1]);

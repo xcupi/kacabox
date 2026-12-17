@@ -1,6 +1,8 @@
 "use client";
 
-import { GlobeIcon, TriangleAlertIcon } from "lucide-react";
+import * as React from "react";
+import Link from "next/link";
+import { ArrowRightIcon, GlobeIcon, TriangleAlertIcon } from "lucide-react";
 
 import { StatusDot } from "@/components/kb";
 import { Button } from "@/components/ui/button";
@@ -28,12 +30,13 @@ function ToggleRow({ label, enabled }: { label: string; enabled: boolean | undef
  */
 export function SystemStatus() {
   const { health, offline, loading } = usePublicHealth();
+  const [open, setOpen] = React.useState(false);
   const egress = describeEgressMode(health?.network_mode);
   const apiState = offline ? "down" : loading && !health ? "connecting" : "live";
   const apiLabel = offline ? strings.shell.apiOffline : loading && !health ? strings.shell.apiChecking : strings.shell.apiOnline;
 
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button variant="ghost" size="sm" className="gap-2 px-2.5" aria-label={`${strings.shell.systemStatus}: ${apiLabel}`}>
           <StatusDot status={apiState} pulse={false} />
@@ -78,6 +81,11 @@ export function SystemStatus() {
               <ToggleRow label="ELK" enabled={health.integrations?.elk} />
             </div>
             <p className="text-[11px] text-muted-foreground">{strings.shell.configNote}</p>
+            <Button asChild variant="outline" size="sm" className="w-full">
+              <Link href="/system" onClick={() => setOpen(false)}>
+                {strings.shell.openSystemHealth} <ArrowRightIcon />
+              </Link>
+            </Button>
           </div>
         ) : (
           <p className="px-4 py-3 text-sm text-muted-foreground">
