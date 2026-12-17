@@ -2,6 +2,7 @@
 
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](backend/pyproject.toml)
 [![Next.js](https://img.shields.io/badge/Next.js-15-000000?logo=nextdotjs&logoColor=white)](frontend/package.json)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-4-06B6D4?logo=tailwindcss&logoColor=white)](frontend/README.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![CI](https://github.com/xcupi/kacabox/actions/workflows/ci.yml/badge.svg)](https://github.com/xcupi/kacabox/actions/workflows/ci.yml)
 [![Analyzers](https://img.shields.io/badge/Static%20Analyzers-68-6366f1)](docs/analyzers.md)
@@ -54,10 +55,11 @@ A TLP-marked report for paper or PDF, with defanged IOCs, every finding and the 
 ## Key Capabilities
 
 - **Stage 1 Deep QuickScan (`< 10s`)**: Multi-hash fingerprinting (`SHA-256`, `SHA-1`, `MD5`, `Imphash`), Shannon entropy, 68 specialized static/emulation analyzer modules ([docs/analyzers.md](docs/analyzers.md)), hot-reloadable YARA-Forge rules, optional local ClamAV `INSTREAM` scanning, and Zip-Bomb / Zip-Slip protected child extraction.
-- **Cross-Sample Intel Graph**: Interactive SVG relationship view pivoting across shared imphashes, C2 hosts, YARA rules, and unpacked child samples.
+- **Cross-Sample Intel Graph**: Interactive relationship graph pivoting across shared imphashes, C2 hosts, YARA rules, and unpacked child samples; click a node to open the related sample or search, and every node is also listed for keyboard and screen-reader users.
 - **Stage 2 Hybrid Dynamic Detonation**:
-  - **Interactive Cockpit**: `@novnc/novnc` desktop stream over authenticated WebSocket VNC proxy, live process tree with PID event filtering, guest CPU/RAM metrics sparkline, `Only important` event filter (with LOLBin override), timer extension, manual screenshots, VM reboot, auto-MP4 session recording, and artifact ZIP export.
+  - **Interactive Cockpit**: `@novnc/novnc` desktop stream over authenticated WebSocket VNC proxy (auto-reconnect, view-only mode, Ctrl+Alt+Del, keyboard capture with Ctrl+Alt+Shift release), resizable panes with layout presets, live process tree with PID event filtering, guest CPU/RAM chart, per-type telemetry tabs (detections, HTTP, connections, DNS, files, registry) with an `Important only` filter (LOLBin override), session countdown and extension, manual screenshots, VM reboot, auto-MP4 session recording with in-browser playback, and artifact ZIP export.
   - **Automated Batch Mode**: CAPEv2 adapter + KVM/libvirt (`qemu:///system`) orchestrator with full behavioral ingestion (processes, files, registry, TCP/UDP/DNS/HTTP, Suricata alerts, dropped payloads, CAPE configs) and `/sync-cape` task polling.
+- **Analyst Console (Web UI)**: Overview dashboard (KPIs, verdict mix, score distribution, top families), drag-and-drop multi-file submission, sample search with shareable filters, reports that explain every verdict point by point, a three-step detonation dialog, ⌘K / Ctrl+K command palette, live System Health checks for KVM, CAPEv2, YARA, ClamAV and connectors, API keys and user creation, and TLP-marked printable reports (PDF). Role-aware (admin, analyst, read-only) and targets WCAG 2.2 AA: keyboard operable, screen-reader landmarks, 24px targets, contrast-checked, reflows down to 320px. Details in [frontend/README.md](frontend/README.md).
 - **Single-NIC Network Isolation**: Isolated `virbr-kacabox` bridge enforced by `nftables` (blocking RFC1918 corporate LAN and direct primary-NIC egress) with runtime switching between `inetsim_only`, `tor_and_inetsim`, and `wireguard_killswitch`.
 - **SOC Integrations**: Bidirectional **OpenCTI** (STIX 2.1 bundles) and **MISP** (events/attributes) connectors, plus **ELK Stack** ECS indexing with ready-to-import Kibana detection rules (`infra/elk/kacabox-detection-rules.ndjson`).
 - **Headless CLI (`kacabox_cli.py`)**: Run Stage 1 triage directly from terminal or IR pipelines with JSON output.
@@ -85,7 +87,7 @@ See [docs/analyzers.md](docs/analyzers.md) for the full module reference and [do
 ```text
 kacabox/
 ├── backend/                 # FastAPI control plane, SQLAlchemy 2.0, Celery, QuickScan & 68 analyzers, CLI, pytest
-├── frontend/                # Next.js 15 + Tailwind CSS dashboard, Deep Analyzer panels, SVG Intel Graph, noVNC Cockpit
+├── frontend/                # Next.js 15 + Tailwind CSS 4 + shadcn/ui analyst console: overview, reports, intel graph, noVNC cockpit, system health
 ├── infra/
 │   ├── ansible/             # KVM/QEMU, libvirt bridge, INetSim, Suricata, nftables kill-switch provisioning
 │   ├── packer/              # Golden VM builders (Windows 10/11 Autounattend + Ubuntu 24.04 Cloud-Init)
@@ -137,7 +139,7 @@ Optional — populate a sample detonation stream into your local instance:
 python3 infra/scripts/simulate_live_detonation.py --api http://127.0.0.1:8080
 ```
 
-Open `http://localhost:3000` and sign in with the bootstrap credentials configured in `.env` (see `.env.example`).
+Open `http://localhost:3000` and sign in with the bootstrap credentials configured in `.env` (see `.env.example`). The UI reads the API address from `NEXT_PUBLIC_API_URL` (default `http://localhost:8080`); its structure, design tokens, accessibility conventions and keyboard shortcuts are described in [frontend/README.md](frontend/README.md).
 
 ### Docker Compose & Bare-Metal Tier 1
 

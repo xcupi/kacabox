@@ -15,6 +15,8 @@ Default endpoints:
 - **API / OpenAPI**: `http://localhost:8080/docs`
 - **MinIO Console**: `http://localhost:9001`
 
+The Web UI calls the API directly from the analyst's browser at `NEXT_PUBLIC_API_URL` (default `http://localhost:8080`). The value is built into the frontend image, so when analysts reach KacaBox through another host name or IP, set it in `.env` and rebuild the UI with `docker compose up -d --build frontend`.
+
 ## 2. Bare-Metal Tier 1 Host (Ubuntu 24.04 LTS, Single NIC)
 
 For full KVM/QEMU interactive detonation with `nftables` kill-switch isolation, INetSim, and Suricata:
@@ -48,3 +50,5 @@ Enable connectors in `.env` (TLS verification is enabled by default for public C
 - **OpenCTI**: Set `OPENCTI_ENABLED=true`, `OPENCTI_URL`, and `OPENCTI_TOKEN`. Supports inbound hash/IOC enrichment and outbound STIX 2.1 bundle export.
 - **MISP**: Set `MISP_ENABLED=true`, `MISP_URL`, and `MISP_API_KEY`. Supports inbound attribute lookup and outbound event creation.
 - **ELK Stack**: Set `ELK_ENABLED=true`, `ELK_URL`, and `ELK_API_KEY` (or basic auth). Publishes ECS-formatted documents to `${ELK_INDEX_PREFIX}-*`. Import ready-made Kibana detection rules from `infra/elk/kacabox-detection-rules.ndjson`.
+
+After restarting the API, open **System health** in the Web UI (`/system`) to check each connector, the KVM host, CAPEv2, YARA and ClamAV. Anything that needs attention names the `.env` setting to change. The ELK check sends only `ELK_API_KEY`, so a basic-auth setup can show HTTP 401 there while pushes still work.
