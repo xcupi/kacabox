@@ -105,7 +105,7 @@ export function SampleHeaderPreview() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button onClick={() => toast.info("Opens the detonation dialog (Phase 4).")}>
+          <Button onClick={() => toast.info("Opens the detonation dialog (demo).")}>
             <PlayIcon /> {strings.actions.detonate}
           </Button>
           <DropdownMenu>

@@ -7,6 +7,6 @@ export { ScoreRing } from "./score-ring";
 export { StatCard } from "./stat-card";
 export { StatusDot, type StatusKind } from "./status-dot";
 export { normalizeTlp, TLP_LEVELS, TlpBadge, type TlpLevel } from "./tlp-badge";
-export { SeverityBadge, SeverityDot, VerdictBadge, VerdictDot, VerdictIcon } from "./verdict-badge";
+export { SeverityBadge, SeverityDot, SeverityIcon, VerdictBadge, VerdictDot, VerdictIcon } from "./verdict-badge";
 export { SampleTags } from "./sample-tags";
 export { ScoreMeter } from "./score-meter";

@@ -122,6 +122,28 @@ export function VerdictIcon({
   );
 }
 
+/** Severity icon (octagon / circle / info) in the severity color. Decorative unless `label` is set. */
+export function SeverityIcon({
+  severity,
+  className,
+  label,
+}: {
+  severity?: string | null;
+  className?: string;
+  label?: boolean;
+}) {
+  const s = normalizeSeverity(severity);
+  const Icon = SEVERITY_ICON[s];
+  return (
+    <Icon
+      className={cn("size-4 shrink-0", TONE_CLASSES[s].text, className)}
+      aria-hidden={label ? undefined : true}
+      aria-label={label ? strings.severity[s] : undefined}
+      role={label ? "img" : undefined}
+    />
+  );
+}
+
 /** Verdict-colored dot for compact lists (sidebar, command palette). */
 export function VerdictDot({ verdict, className }: { verdict?: string | null; className?: string }) {
   const v = normalizeVerdict(verdict);

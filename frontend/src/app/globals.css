@@ -216,6 +216,32 @@
   background-attachment: fixed;
 }
 
+/* Intel graph (@xyflow/react) on glass: transparent canvas, glass controls. */
+.kb-graph .react-flow {
+  --xy-background-color: transparent;
+  --xy-edge-stroke: oklch(1 0 0 / 16%);
+  --xy-controls-box-shadow: none;
+  --xy-controls-button-background-color: oklch(0.21 0.007 264 / 92%);
+  --xy-controls-button-background-color-hover: oklch(0.27 0.008 264);
+  --xy-controls-button-color: var(--foreground);
+  --xy-controls-button-color-hover: var(--foreground);
+  --xy-controls-button-border-color: var(--glass-border);
+  --xy-attribution-background-color: transparent;
+}
+.kb-graph .react-flow__controls {
+  overflow: hidden;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+}
+.kb-graph .react-flow__attribution a {
+  color: var(--muted-foreground);
+}
+.kb-graph .react-flow__node:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+  border-radius: 9999px;
+}
+
 /*
  * Legacy pages (pre-revamp) keep their original look until each one is rebuilt
  * in later phases. Remove this block once nothing renders inside `.kb-legacy`.

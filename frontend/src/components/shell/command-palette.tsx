@@ -144,7 +144,8 @@ function CommandPalette() {
     { id: "samples", label: strings.nav.samples, icon: FlaskConicalIcon, href: "/samples", show: true },
     { id: "submit", label: strings.nav.submitSample, icon: UploadCloudIcon, href: "/#submit", show: canAnalyze },
   ].filter((item) => item.show && matches(item.label, q));
-  const searchAll = q.length >= 2 && !SHA256.test(q);
+  // Shown once results are in, so Enter still opens the top result (cmdk selects the first item).
+  const searchAll = q.length >= 2 && !SHA256.test(q) && !loading;
 
   const recentSamples = q ? [] : recent.samples.slice(0, 5);
   const recentRuns = q ? [] : recent.runs.slice(0, 3);

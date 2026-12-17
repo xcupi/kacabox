@@ -34,14 +34,21 @@ export interface Indicator {
 export interface AnalysisRun {
   id: string;
   stage: string;
+  /** "interactive" (live cockpit) or "batch" (CAPEv2). */
+  execution_mode?: string;
   os_profile: string;
   network_mode: string;
   duration_sec: number;
+  vnc_port?: number | null;
+  video_uri?: string | null;
   status: string;
+  cape_task_id?: string | null;
   config_json: Record<string, unknown>;
   summary_json: Record<string, unknown>;
+  error_message?: string | null;
   submitted_by?: string | null;
   started_at: string;
+  expires_at?: string | null;
   finished_at?: string | null;
 }
 
@@ -67,23 +74,35 @@ export interface SocNote {
   created_at: string;
 }
 
+export interface ExtractedIocs {
+  urls?: string[];
+  ips?: string[];
+  domains?: string[];
+  registry_paths?: string[];
+  interesting_strings?: string[];
+}
+
+export interface MitreAttackEntry {
+  tactic: string;
+  technique_id: string;
+  /** Highest severity among the indicators mapped to this technique. */
+  severity: string;
+  indicators: string[];
+}
+
+/** One threat-intel hash lookup made at submission time (OpenCTI or MISP). */
+export interface TiLookup {
+  enabled?: boolean;
+  matches?: Array<Record<string, unknown>>;
+  error?: string;
+}
+
 export interface SampleOverview extends SampleSummary {
   static_metadata: Record<string, unknown>;
-  extracted_iocs: {
-    urls?: string[];
-    ips?: string[];
-    domains?: string[];
-    registry_paths?: string[];
-    interesting_strings?: string[];
-  };
-  ti_enrichment: Record<string, unknown>;
+  extracted_iocs: ExtractedIocs;
+  ti_enrichment: { opencti?: TiLookup; misp?: TiLookup } & Record<string, unknown>;
   indicator_counts: Record<string, number>;
-  mitre_attack: Array<{
-    tactic: string;
-    technique_id: string;
-    severity: string;
-    indicators: string[];
-  }>;
+  mitre_attack: MitreAttackEntry[];
   indicators: Indicator[];
   runs: AnalysisRun[];
   intel_graph: {
@@ -195,6 +214,20 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     throw new ApiError(errorMessageFromResponse(resp.status, resp.statusText, errText), resp.status);
   }
   return resp.json() as Promise<T>;
+}
+
+export type PushTarget = "opencti" | "misp" | "elk";
+
+/** Response of POST /api/v1/samples/{sha256}/push/{target}. */
+export interface PushResult {
+  pushed: boolean;
+  /** Why nothing was sent (connector disabled). */
+  reason?: string;
+  object_count?: number;
+  index?: string;
+  bundle_preview?: unknown;
+  event_preview?: unknown;
+  ecs_preview?: unknown;
 }
 
 /** Response of POST /api/v1/submissions/file */
