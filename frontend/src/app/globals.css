@@ -242,37 +242,15 @@
   border-radius: 9999px;
 }
 
-/*
- * Legacy pages (pre-revamp) keep their original look until each one is rebuilt
- * in later phases. Remove this block once nothing renders inside `.kb-legacy`.
- */
-@layer base {
-  .kb-legacy {
-    /*
-     * Tailwind v4 expresses font-size line-heights as unitless ratios, so small
-     * text nested in a `text-xs` parent now gets a tighter line box. v3 used
-     * absolute rem values; restore them here so legacy layouts keep their height.
-     */
-    --text-xs--line-height: 1rem;
-    --text-sm--line-height: 1.25rem;
-    --text-base--line-height: 1.5rem;
-    --text-lg--line-height: 1.75rem;
-    --text-xl--line-height: 1.75rem;
-    --text-2xl--line-height: 2rem;
-    --font-geist-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
-      "Courier New", monospace;
-    font-family:
-      ui-sans-serif,
-      system-ui,
-      -apple-system,
-      BlinkMacSystemFont,
-      "Segoe UI",
-      Roboto,
-      sans-serif;
+/* Live cockpit: rows that just streamed in fade from a cyan wash to normal. */
+@keyframes kb-row-arrive {
+  from {
+    background-color: oklch(0.8 0.125 208 / 14%);
   }
-
-  /* Tailwind v3's default placeholder color (gray-400). */
-  .kb-legacy :is(input, textarea)::placeholder {
-    color: #9ca3af;
+  to {
+    background-color: transparent;
   }
+}
+.kb-row-new {
+  animation: kb-row-arrive 1.8s ease-out;
 }

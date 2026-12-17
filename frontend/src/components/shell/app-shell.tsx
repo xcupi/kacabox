@@ -1,7 +1,10 @@
 "use client";
 
+import { usePathname } from "next/navigation";
+
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { SessionProvider } from "@/lib/session";
+import { cn } from "@/lib/utils";
 
 import { AppSidebar } from "./app-sidebar";
 import { CommandPaletteProvider } from "./command-palette";
@@ -12,12 +15,10 @@ import { TopBar } from "./top-bar";
 /**
  * Authenticated application frame: glass sidebar, sticky top bar with
  * breadcrumbs, search (⌘K) and system status, then the page content.
- *
- * Pages that have not been rebuilt yet wrap themselves in `.kb-legacy`
- * (see the sample and run layouts), which keeps their original typography
- * until their own phase replaces them.
+ * The live cockpit (/run/…) uses the full width; other pages are capped.
  */
 export function AppShell({ defaultOpen, children }: { defaultOpen: boolean; children: React.ReactNode }) {
+  const wide = usePathname().startsWith("/run/");
   return (
     <SessionProvider>
       <CommandPaletteProvider>
@@ -28,7 +29,9 @@ export function AppShell({ defaultOpen, children }: { defaultOpen: boolean; chil
             <ReadOnlyNotice />
             <div className="flex-1">
               <SessionGate>
-                <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6">{children}</div>
+                <div className={cn("mx-auto w-full px-4 py-6 sm:px-6", wide ? "max-w-[120rem]" : "max-w-7xl")}>
+                  {children}
+                </div>
               </SessionGate>
             </div>
           </SidebarInset>

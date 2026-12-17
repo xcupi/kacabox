@@ -29,7 +29,7 @@ const STATUS: Record<string, { icon: LucideIcon; className: string; spin?: boole
   failed: { icon: CircleXIcon, className: "border-malicious/35 bg-malicious/12 text-malicious" },
 };
 
-function RunStatus({ status }: { status: string }) {
+export function RunStatus({ status }: { status: string }) {
   const s = STATUS[status] ?? STATUS.queued;
   const Icon = s.icon;
   return (

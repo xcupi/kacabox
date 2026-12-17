@@ -147,8 +147,15 @@ export function AppSidebar() {
                 <SidebarMenuItem key={r.runId}>
                   <SidebarMenuButton asChild size="sm" isActive={pathname === `/run/${r.runId}/cockpit`}>
                     <Link href={`/run/${r.runId}/cockpit`} title={`${r.filename} · ${r.status}`}>
-                      <ActivityIcon className="text-primary" />
+                      <ActivityIcon
+                        className={
+                          r.status === "running" || r.status === "queued" ? "text-primary" : "text-muted-foreground"
+                        }
+                      />
                       <span className="truncate">{r.filename}</span>
+                      <span className="ml-auto shrink-0 font-mono text-[10px] text-muted-foreground">
+                        {r.runId.slice(0, 6)}
+                      </span>
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>

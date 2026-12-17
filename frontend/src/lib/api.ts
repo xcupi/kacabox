@@ -269,14 +269,3 @@ export interface PublicHealth {
   integrations: { opencti: boolean; misp: boolean; elk: boolean };
   stats: { total_samples: number; malicious_samples: number; queued_detonations: number };
 }
-
-export function verdictBadgeClass(verdict: string): string {
-  switch (verdict.toLowerCase()) {
-    case "malicious":
-      return "bg-rose-500/20 text-rose-300 border-rose-500/40";
-    case "suspicious":
-      return "bg-amber-500/20 text-amber-300 border-amber-500/40";
-    default:
-      return "bg-emerald-500/20 text-emerald-300 border-emerald-500/40";
-  }
-}
