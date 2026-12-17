@@ -1,9 +1,444 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+@import "tw-animate-css";
 
-body {
-  background-color: #0b0f19;
-  color: #e2e8f0;
-  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * KacaBox "Glass Box" design tokens.
+ *
+ * KacaBox ships a single dark theme: the palette below lives on :root and the
+ * <html> element always carries the `dark` class so shadcn/ui `dark:` variants
+ * apply. Colors are OKLCH; every text token was checked for WCAG 2.2 AA
+ * (>= 4.5:1) on background, card and muted surfaces.
+ *
+ * Severity colors (malicious / suspicious / clean / info / unknown) are reserved
+ * for verdicts and indicators only. The brand accent is cyan (--primary).
+ * TLP colors follow the FIRST TLP 2.0 standard (colored text on black).
+ */
+@theme inline {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    "Liberation Mono", "Courier New", monospace;
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-field: var(--field);
+  --color-ring: var(--ring);
+
+  --color-glass: var(--glass);
+  --color-glass-strong: var(--glass-strong);
+  --color-glass-border: var(--glass-border);
+
+  --color-malicious: var(--sev-malicious);
+  --color-suspicious: var(--sev-suspicious);
+  --color-clean: var(--sev-clean);
+  --color-info: var(--sev-info);
+  --color-unknown: var(--sev-unknown);
+
+  --color-tlp-red: var(--tlp-red);
+  --color-tlp-amber: var(--tlp-amber);
+  --color-tlp-green: var(--tlp-green);
+  --color-tlp-clear: var(--tlp-clear);
+
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+:root {
+  --radius: 0.5rem;
+
+  /* Graphite surfaces (low-chroma, cool) */
+  --background: oklch(0.155 0.006 264);
+  --foreground: oklch(0.965 0.003 264);
+  --card: oklch(0.19 0.007 264);
+  --card-foreground: oklch(0.965 0.003 264);
+  --popover: oklch(0.21 0.008 264);
+  --popover-foreground: oklch(0.965 0.003 264);
+  --muted: oklch(0.235 0.008 264);
+  --muted-foreground: oklch(0.71 0.014 260);
+  --secondary: oklch(0.25 0.009 264);
+  --secondary-foreground: oklch(0.965 0.003 264);
+  --accent: oklch(0.27 0.01 264);
+  --accent-foreground: oklch(0.965 0.003 264);
+  --border: oklch(1 0 0 / 9%);
+  --input: oklch(1 0 0 / 12%);
+  /*
+   * Outline of form fields (inputs, selects, checkboxes, radios, switch
+   * tracks). WCAG 1.4.11 needs >= 3:1 against the surface: white at 38%
+   * gives 3.4-3.6:1 on every glass, popover and muted surface.
+   */
+  --field: oklch(1 0 0 / 38%);
+
+  /* Brand accent: KacaBox cyan */
+  --primary: oklch(0.8 0.125 208);
+  --primary-foreground: oklch(0.2 0.03 225);
+  /* Same as the accent so the 50% focus halo still reaches 3:1 on every surface. */
+  --ring: oklch(0.8 0.125 208);
+  --destructive: oklch(0.68 0.2 20);
+
+  /* Frosted-glass layers */
+  --glass: oklch(0.19 0.007 264 / 72%);
+  --glass-strong: oklch(0.17 0.007 264 / 86%);
+  --glass-border: oklch(1 0 0 / 8%);
+  --glass-highlight: oklch(1 0 0 / 5%);
+
+  /* Severity (reserved for verdicts / indicators) */
+  --sev-malicious: oklch(0.71 0.17 18);
+  --sev-suspicious: oklch(0.82 0.15 78);
+  --sev-clean: oklch(0.78 0.14 162);
+  --sev-info: oklch(0.76 0.11 235);
+  --sev-unknown: oklch(0.7 0.02 260);
+
+  /* FIRST TLP 2.0 label colors */
+  --tlp-red: #ff2b2b;
+  --tlp-amber: #ffc000;
+  --tlp-green: #33ff00;
+  --tlp-clear: #ffffff;
+
+  /*
+   * Single-series chart marks. chart-1 is the accent stepped into the dark
+   * categorical band (#09b2c7: L 0.70, C 0.12, 7.3:1 on panels) so bars stay
+   * calm; hover lifts a mark to --primary. Verdict charts use the sev-* status
+   * colors instead (always shown with an icon and a label).
+   */
+  --chart-1: oklch(0.7 0.12 210);
+  --chart-2: oklch(0.68 0.16 290);
+  --chart-3: oklch(0.78 0.14 162);
+  --chart-4: oklch(0.82 0.15 78);
+  --chart-5: oklch(0.71 0.17 18);
+
+  --sidebar: oklch(0.165 0.007 264 / 74%);
+  --sidebar-foreground: oklch(0.9 0.006 264);
+  --sidebar-primary: oklch(0.8 0.125 208);
+  --sidebar-primary-foreground: oklch(0.2 0.03 225);
+  --sidebar-accent: oklch(0.25 0.009 264);
+  --sidebar-accent-foreground: oklch(0.965 0.003 264);
+  --sidebar-border: oklch(1 0 0 / 8%);
+  --sidebar-ring: oklch(0.8 0.125 208);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    scrollbar-width: thin;
+    scrollbar-color: oklch(1 0 0 / 14%) transparent;
+  }
+
+  /*
+   * Keyboard focus is never hidden under the sticky top bar (WCAG 2.4.11):
+   * scrolling a focused element into view leaves room for the 3.5rem bar.
+   */
+  html {
+    scroll-padding-top: 4.5rem;
+    scroll-padding-bottom: 1rem;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+  }
+
+  /*
+   * Default focus ring for anything focusable that has no focus style of its
+   * own (e.g. scroll regions Chrome makes focusable). Components that set
+   * `outline-none` plus a ring utility keep their own look: utilities win
+   * over this base layer.
+   */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: oklch(0.8 0.125 208 / 28%);
+  }
+
+  /* Tailwind v4 defaults buttons to cursor:default; keep the pointer affordance. */
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/*
+ * Frosted glass surfaces: translucent fill, background blur and an inner top
+ * highlight. These utilities own `box-shadow`, so don't combine them with
+ * `shadow-*` classes on the same element.
+ */
+@utility glass {
+  background-color: var(--glass);
+  backdrop-filter: blur(16px) saturate(140%);
+  box-shadow:
+    inset 0 1px 0 0 var(--glass-highlight),
+    0 1px 2px 0 oklch(0 0 0 / 35%);
+}
+
+/* Floating layers (dialogs, sheets, top bar): denser fill and a deep drop shadow. */
+@utility glass-strong {
+  background-color: var(--glass-strong);
+  backdrop-filter: blur(20px) saturate(150%);
+  box-shadow:
+    inset 0 1px 0 0 var(--glass-highlight),
+    0 24px 48px -12px oklch(0 0 0 / 60%);
+}
+
+/*
+ * Ambient backdrop behind glass surfaces: faint cyan/violet glow plus a lab
+ * grid. Apply on a full-height wrapper (e.g. the app shell).
+ */
+@utility kb-backdrop {
+  background-color: var(--background);
+  background-image:
+    radial-gradient(60rem 30rem at 8% -10%, oklch(0.8 0.125 208 / 9%), transparent 70%),
+    radial-gradient(50rem 28rem at 100% 0%, oklch(0.68 0.16 290 / 7%), transparent 70%),
+    linear-gradient(to right, oklch(1 0 0 / 2.5%) 1px, transparent 1px),
+    linear-gradient(to bottom, oklch(1 0 0 / 2.5%) 1px, transparent 1px);
+  background-size:
+    auto,
+    auto,
+    32px 32px,
+    32px 32px;
+  background-attachment: fixed;
+}
+
+/* Intel graph (@xyflow/react) on glass: transparent canvas, glass controls. */
+.kb-graph .react-flow {
+  --xy-background-color: transparent;
+  --xy-edge-stroke: oklch(1 0 0 / 16%);
+  --xy-controls-box-shadow: none;
+  --xy-controls-button-background-color: oklch(0.21 0.007 264 / 92%);
+  --xy-controls-button-background-color-hover: oklch(0.27 0.008 264);
+  --xy-controls-button-color: var(--foreground);
+  --xy-controls-button-color-hover: var(--foreground);
+  --xy-controls-button-border-color: var(--glass-border);
+  --xy-attribution-background-color: transparent;
+}
+.kb-graph .react-flow__controls {
+  overflow: hidden;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+}
+.kb-graph .react-flow__attribution a {
+  color: var(--muted-foreground);
+}
+.kb-graph .react-flow__node:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+  border-radius: 9999px;
+}
+
+/* Live cockpit: rows that just streamed in fade from a cyan wash to normal. */
+@keyframes kb-row-arrive {
+  from {
+    background-color: oklch(0.8 0.125 208 / 14%);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+.kb-row-new {
+  animation: kb-row-arrive 1.8s ease-out;
+}
+
+/*
+ * Windows contrast themes (forced colors). Focus rings drawn with box-shadow
+ * and states shown only by a background disappear there, so they get system
+ * colors instead.
+ */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px !important;
+  }
+  /* Tailwind's outline-hidden draws a transparent outline that turns visible here; keep it for focus only. */
+  .outline-hidden:not(:focus-visible, a[aria-current="page"], [aria-selected="true"], [data-state="on"]) {
+    outline-style: none !important;
+  }
+  .glass,
+  .glass-strong {
+    border: 1px solid CanvasText;
+  }
+  [role="tab"][aria-selected="true"],
+  a[aria-current="page"],
+  [role="option"][aria-selected="true"],
+  [role="treeitem"][aria-selected="true"],
+  [data-slot="toggle"][data-state="on"],
+  [data-slot="toggle-group-item"][data-state="on"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  [data-slot="switch"],
+  [data-slot="checkbox"],
+  [data-slot="radio-group-item"] {
+    border: 1px solid ButtonText;
+  }
+  [data-slot="switch-thumb"] {
+    forced-color-adjust: none;
+    background: ButtonText;
+  }
+  [data-slot="switch"][data-state="checked"] {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+  [data-slot="switch"][data-state="checked"] [data-slot="switch-thumb"] {
+    background: HighlightText;
+  }
+  [data-slot="progress-indicator"],
+  [data-slot="slider-range"] {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+}
+
+/*
+ * Paper palette: white surfaces and dark ink, used by the printable report on
+ * screen (.kb-paper) and by every page when printed. Severity and accent
+ * colors are darker here so they keep >= 4.5:1 on white.
+ */
+:root {
+  --paper-background: #ffffff;
+  --paper-foreground: #15171c;
+  --paper-muted: #f2f3f5;
+  --paper-muted-foreground: #4a4f58;
+  --paper-border: #d5d8de;
+  --paper-field: #8b9099;
+  --paper-primary: #0a6573;
+  --paper-malicious: #b0201c;
+  --paper-suspicious: #855200;
+  --paper-clean: #1a6638;
+  --paper-info: #1c5aa6;
+  --paper-unknown: #565c68;
+}
+
+.kb-paper {
+  --background: var(--paper-background);
+  --foreground: var(--paper-foreground);
+  --card: var(--paper-background);
+  --card-foreground: var(--paper-foreground);
+  --popover: var(--paper-background);
+  --popover-foreground: var(--paper-foreground);
+  --muted: var(--paper-muted);
+  --muted-foreground: var(--paper-muted-foreground);
+  --secondary: var(--paper-muted);
+  --accent: var(--paper-muted);
+  --border: var(--paper-border);
+  --input: var(--paper-border);
+  --field: var(--paper-field);
+  --primary: var(--paper-primary);
+  --primary-foreground: #ffffff;
+  --ring: var(--paper-primary);
+  --glass: var(--paper-background);
+  --glass-strong: var(--paper-background);
+  --glass-border: var(--paper-border);
+  --glass-highlight: transparent;
+  --sev-malicious: var(--paper-malicious);
+  --sev-suspicious: var(--paper-suspicious);
+  --sev-clean: var(--paper-clean);
+  --sev-info: var(--paper-info);
+  --sev-unknown: var(--paper-unknown);
+  color-scheme: light;
+  background-color: var(--background);
+  color: var(--foreground);
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 16mm 14mm 18mm;
+  }
+
+  :root {
+    --background: var(--paper-background);
+    --foreground: var(--paper-foreground);
+    --card: var(--paper-background);
+    --card-foreground: var(--paper-foreground);
+    --popover: var(--paper-background);
+    --popover-foreground: var(--paper-foreground);
+    --muted: var(--paper-muted);
+    --muted-foreground: var(--paper-muted-foreground);
+    --secondary: var(--paper-muted);
+    --accent: var(--paper-muted);
+    --border: var(--paper-border);
+    --input: var(--paper-border);
+    --field: var(--paper-field);
+    --primary: var(--paper-primary);
+    --primary-foreground: #ffffff;
+    --glass: var(--paper-background);
+    --glass-strong: var(--paper-background);
+    --glass-border: var(--paper-border);
+    --glass-highlight: transparent;
+    --sev-malicious: var(--paper-malicious);
+    --sev-suspicious: var(--paper-suspicious);
+    --sev-clean: var(--paper-clean);
+    --sev-info: var(--paper-info);
+    --sev-unknown: var(--paper-unknown);
+    color-scheme: light;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+  }
+  .kb-backdrop {
+    background: none !important;
+  }
+  .glass,
+  .glass-strong {
+    background-color: var(--card) !important;
+    backdrop-filter: none !important;
+    box-shadow: none !important;
+  }
+  [data-slot="sidebar"],
+  [data-slot="sidebar-gap"],
+  [data-slot="sidebar-rail"],
+  [data-sonner-toaster] {
+    display: none !important;
+  }
 }
